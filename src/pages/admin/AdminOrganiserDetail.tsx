@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, Loader2, Pencil, Ban, CheckCircle2, CalendarDays, Ticket, Users, Wallet, TrendingUp,
   Receipt, Mail, MessageSquare, Megaphone, ShieldCheck, Activity, ExternalLink, ScanLine, Percent,
@@ -15,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage, kes } from "@/lib/api";
 import { Page } from "@/lib/paging";
 import Pager from "@/components/Pager";
+import TeamManager, { type TeamMember } from "@/components/team/TeamManager";
 
 interface Organiser {
   id: number; uuid: string; organization_name: string; business_type: string | null; contact_person: string | null;
@@ -39,7 +40,7 @@ interface Detail {
   payouts: { id: number; net_amount: string; destination_account: string; status: string; payment_method: string | null; mpesa_receipt: string | null; result_desc: string | null; paid_at: string | null; created_at: string }[];
   campaigns: { uuid: string; name: string; channel: string; status: string; recipient_count: number; sent_count: number; failed_count: number; created_at: string }[];
   messages: { id: number; channel: string; type: string; to: string; subject: string | null; status: string; error: string | null; created_at: string }[];
-  team: { id: number; name: string; email: string; phone: string | null; role: string; created_at: string; last_login_at: string | null }[];
+  team: TeamMember[];
   activity: { id: number; action: string; description: string | null; created_at: string; user: { name: string } | null }[];
   counts?: Record<PagedSection, number>;
 }
@@ -85,7 +86,10 @@ export default function AdminOrganiserDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const [d, setD] = useState<Detail | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("events");
+  // ?tab=team lands straight on a section (links from the events list).
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
+    () => TABS.find((t) => t.id === params.get("tab"))?.id ?? "events");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [fee, setFee] = useState<string | null>(null);
@@ -345,22 +349,12 @@ export default function AdminOrganiserDetail() {
             ))}
 
             {tab === "team" && (
-              <table className="w-full text-sm">
-                <thead className="text-left text-muted-foreground border-b border-border"><tr>
-                  <th className="px-4 py-3 font-medium">Name</th><th className="px-4 py-3 font-medium">Role</th>
-                  <th className="px-4 py-3 font-medium">Joined</th><th className="px-4 py-3 font-medium">Last sign-in</th>
-                </tr></thead>
-                <tbody className="divide-y divide-border">
-                  {d.team.map((u) => (
-                    <tr key={u.id}>
-                      <td className="px-4 py-3"><div className="text-foreground">{u.name}</div><div className="text-xs text-muted-foreground">{u.email}{u.phone ? ` · ${u.phone}` : ""}</div></td>
-                      <td className="px-4 py-3 text-muted-foreground capitalize">{u.role}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{date(u.created_at)}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{date(u.last_login_at, true)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <TeamManager
+                listPath={`admin/organisers/${id}/team`}
+                memberPath={(uid) => `admin/team/${uid}`}
+                initial={d.team}
+                onChange={load}
+              />
             )}
 
             {tab === "activity" && (d.activity.length === 0 ? <Empty text="No activity recorded yet." /> : (

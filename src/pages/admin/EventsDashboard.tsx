@@ -302,9 +302,10 @@ const EventsDashboard = () => {
                       <Badge variant="outline" className={STATUS_STYLE[ev.status] || ""}>{ev.status}</Badge>
                     </div>
                     {isAdmin && ev.tenant && (
-                      <div className="text-xs text-primary flex items-center gap-1 mb-1">
-                        <Building2 className="w-3 h-3" aria-hidden /> {ev.tenant.organization_name}
-                      </div>
+                      <Link to={`/admin/organisers/${ev.tenant.id}?tab=team`} title="Open this organiser's team and logins"
+                        className="text-xs text-primary inline-flex items-center gap-1 mb-1 hover:underline">
+                        <Building2 className="w-3 h-3" aria-hidden /> {ev.tenant.organization_name} · Team &amp; logins
+                      </Link>
                     )}
                     <div className="text-sm text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
                       <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" />

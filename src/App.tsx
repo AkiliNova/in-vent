@@ -30,6 +30,8 @@ import BlogManager from "./pages/admin/BlogManager";
 import PromoCodes from "./pages/PromoCodes";
 import Campaigns from "./pages/Campaigns";
 import Registration from "./pages/Registration";
+import Team from "./pages/Team";
+import ResetPassword from "./pages/ResetPassword";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminOrganisers from "./pages/admin/AdminOrganisers";
 import AdminOrganiserDetail from "./pages/admin/AdminOrganiserDetail";
@@ -62,6 +64,8 @@ const App = () => (
           <Route path="/blog/:postId" element={<BlogPost />} />
           <Route path="/onboarding" element={<OrganizerOnboarding />} />
           <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/forgot-password" element={<ResetPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* Signed-in app: one shell (sidebar, top bar, event switcher, Ctrl+K) */}
           <Route element={<P><AppShell /></P>}>
@@ -75,6 +79,7 @@ const App = () => (
             <Route path="/promo-codes" element={<PromoCodes />} />
             <Route path="/campaigns" element={<Campaigns />} />
             <Route path="/register" element={<Registration />} />
+            <Route path="/team" element={<Team />} />
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/organisers" element={<AdminOrganisers />} />
             <Route path="/admin/organisers/:id" element={<AdminOrganiserDetail />} />

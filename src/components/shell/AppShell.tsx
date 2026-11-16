@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   CalendarDays, Check, ChevronDown, ChevronsLeft, ChevronsRight, LayoutDashboard, LogOut, Menu, QrCode, ScanLine,
   Monitor, Moon, Search, Sun, Users, Wallet,
@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/context/AuthContext";
 import { useWorkspace, WorkspaceProvider } from "@/context/WorkspaceContext";
 import { api, kes } from "@/lib/api";
-import { homeFor, navFor, NavGroup } from "./nav";
+import { homeFor, navFor, NavGroup, STAFF_PAGES } from "./nav";
 import CommandPalette from "./CommandPalette";
 
 import { ShellContext } from "./ShellContext";
@@ -36,6 +36,10 @@ function Shell() {
 
   useEffect(() => { try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch { /* ignore */ } }, [collapsed]);
   useEffect(() => { setDrawer(false); }, [location.pathname]);
+
+  // Door staff only have the gate pages; anything else (an old bookmark,
+  // a typed URL) lands them on the scanner instead of a page of errors.
+  const offLimits = user?.role === "staff" && !STAFF_PAGES.includes(location.pathname);
 
   // Ctrl+K / ⌘K anywhere opens search.
   useEffect(() => {
@@ -70,7 +74,7 @@ function Shell() {
         <div className={`transition-[padding] duration-200 ${collapsed ? "lg:pl-[72px]" : "lg:pl-64"}`}>
           <TopBar onMenu={() => setDrawer(true)} onSearch={() => setPalette(true)} theme={theme} onTheme={setTheme} />
           <div className="app-shell-content pb-16 lg:pb-0">
-            <Outlet />
+            {offLimits ? <Navigate to="/scanner" replace /> : <Outlet />}
           </div>
         </div>
 
@@ -167,7 +171,7 @@ function TopBar({ onMenu, onSearch, theme, onTheme }: { onMenu: () => void; onSe
 
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-border bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 print:hidden">
-      <div className="flex h-full items-center gap-3 px-4 md:px-6">
+      <div className="flex h-full items-center gap-2 sm:gap-3 px-3 sm:px-4 md:px-6">
         <button type="button" onClick={onMenu} className="lg:hidden -ml-1 p-2 text-muted-foreground hover:text-foreground" aria-label="Open menu">
           <Menu className="w-5 h-5" />
         </button>
@@ -191,7 +195,7 @@ function TopBar({ onMenu, onSearch, theme, onTheme }: { onMenu: () => void; onSe
         </button>
 
         <ThemeToggle theme={theme} onTheme={onTheme} />
-        <BalanceChip isAdmin={user?.role === "super_admin"} />
+        {user?.role !== "staff" && <BalanceChip isAdmin={user?.role === "super_admin"} />}
       </div>
     </header>
   );
@@ -218,7 +222,7 @@ function EventSwitcher() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="flex items-center gap-2 h-9 max-w-[46vw] sm:max-w-[260px] rounded-lg border border-border bg-secondary/40 px-3 text-sm hover:border-primary/50">
+        <button type="button" className="flex items-center gap-2 h-9 min-w-0 max-w-[42vw] sm:max-w-[260px] rounded-lg border border-border bg-secondary/40 px-3 text-sm hover:border-primary/50">
           <CalendarDays className="w-4 h-4 shrink-0 text-primary" />
           <span className="truncate text-foreground">{ws.currentEvent?.title ?? (ws.loading ? "Loading events…" : "Choose event")}</span>
           <ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground" />
@@ -281,14 +285,15 @@ function BalanceChip({ isAdmin }: { isAdmin: boolean }) {
 function MobileTabBar() {
   const { user } = useAuth();
   const tabs = [
-    { href: homeFor(user), label: "Home", icon: LayoutDashboard },
+    // Door staff's home is the scanner, so they get no separate Home tab.
+    ...(user?.role === "staff" ? [] : [{ href: homeFor(user), label: "Home", icon: LayoutDashboard }]),
     { href: "/scanner", label: "Scan", icon: ScanLine },
     { href: "/register", label: "Door", icon: QrCode },
     { href: "/guests", label: "Guests", icon: Users },
   ];
 
   return (
-    <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-border bg-sidebar/95 backdrop-blur print:hidden" aria-label="Quick">
+    <nav className={`lg:hidden fixed bottom-0 inset-x-0 z-40 grid ${tabs.length === 3 ? "grid-cols-3" : "grid-cols-4"} border-t border-border bg-sidebar/95 backdrop-blur print:hidden`} aria-label="Quick">
       {tabs.map((t) => (
         <NavLink key={t.href} to={t.href} end
           className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? "text-primary" : "text-muted-foreground"}`}>

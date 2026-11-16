@@ -128,7 +128,7 @@ export default function RecipientReview({ channel, body, filter, initial, onChan
           </div>
         </div>
 
-        <div className="flex-1 min-h-[240px] overflow-y-auto rounded-xl border border-border">
+        <div className="flex-1 min-h-[240px] overflow-auto rounded-xl border border-border">
           {!rows ? (
             <div className="flex justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
           ) : rows.data.length === 0 ? (

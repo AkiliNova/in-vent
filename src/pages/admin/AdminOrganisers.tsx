@@ -27,6 +27,8 @@ interface Organiser {
   onboarded_at: string | null;
   created_at: string;
   events_count: number;
+  logins_count: number;
+  legacy_id: string | null;
   gmv: string;
   balance: string;
   last_sale_at: string | null;
@@ -36,6 +38,7 @@ const FILTERS = [
   { id: "", label: "All" },
   { id: "selling", label: "Has upcoming events" },
   { id: "no_payout", label: "No payout number" },
+  { id: "no_users", label: "No logins" },
   { id: "suspended", label: "Suspended" },
 ];
 
@@ -47,6 +50,8 @@ export default function AdminOrganisers() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
+  // Accounts imported from the old Firebase app are hidden unless asked for.
+  const [imported, setImported] = useState(false);
   const [feeFor, setFeeFor] = useState<Organiser | null>(null);
   const [fee, setFee] = useState("");
   const [busy, setBusy] = useState<number | null>(null);
@@ -54,16 +59,16 @@ export default function AdminOrganisers() {
   const total = list?.total ?? 0;
 
   const load = () => api.get<Page<Organiser>>(
-    `admin/organisers?per_page=50&page=${page}&search=${encodeURIComponent(search)}&filter=${filter}`
+    `admin/organisers?per_page=50&page=${page}&search=${encodeURIComponent(search)}&filter=${filter}${imported ? "&include_legacy=1" : ""}`
   ).then(setList).catch((e) =>
     toast({ title: "Couldn't load organisers", description: errorMessage(e), variant: "destructive" }));
 
-  useEffect(() => { setPage(1); }, [search, filter]);
+  useEffect(() => { setPage(1); }, [search, filter, imported]);
 
   useEffect(() => {
     const t = window.setTimeout(load, search ? 250 : 0);
     return () => window.clearTimeout(t);
-  }, [search, filter, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search, filter, imported, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (user?.role !== "super_admin") return <Navigate to="/dashboard" replace />;
 
@@ -110,6 +115,10 @@ export default function AdminOrganisers() {
                 </button>
               ))}
             </div>
+            <label className="inline-flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
+              <input type="checkbox" checked={imported} onChange={(e) => setImported(e.target.checked)} className="accent-primary" />
+              Show imported (old app)
+            </label>
           </div>
 
           <div className="glass rounded-2xl overflow-x-auto">
@@ -134,7 +143,15 @@ export default function AdminOrganisers() {
                   {rows.map((o) => (
                     <tr key={o.id} className={o.suspended ? "opacity-60" : ""}>
                       <td className="px-4 py-3">
-                        <Link to={`/admin/organisers/${o.id}`} className="text-foreground font-medium hover:text-primary hover:underline">{o.organization_name}</Link>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <Link to={`/admin/organisers/${o.id}`} className="text-foreground font-medium hover:text-primary hover:underline">{o.organization_name}</Link>
+                          {o.legacy_id && <Badge variant="outline" className="text-muted-foreground">Imported</Badge>}
+                          {o.logins_count === 0 && (
+                            <Link to={`/admin/organisers/${o.id}?tab=team`} title="Nobody can sign in to this account. Add someone.">
+                              <Badge variant="outline" className="border-yellow-500/50 text-yellow-500 hover:bg-yellow-500/10">No logins · add</Badge>
+                            </Link>
+                          )}
+                        </div>
                         <div className="text-xs text-muted-foreground">
                           {o.owner_email || o.email} · {o.events_count} event(s) · {o.business_type || "type not set"}
                         </div>

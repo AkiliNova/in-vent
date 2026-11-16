@@ -293,6 +293,33 @@
 .app-shell-content .min-h-screen {
   min-height: calc(100vh - 4rem);
 }
+/* Pages used to cap their width (max-w-4xl…7xl, container's 1400px) to
+   look centred under the top nav. Beside the sidebar that leaves a wide
+   empty band, so let them fill the window. Deliberately narrow pages
+   (scanner, single forms: max-w-md…2xl) keep their width. */
+.app-shell-content .container:not(.max-w-md):not(.max-w-lg):not(.max-w-xl):not(.max-w-2xl) {
+  max-width: none;
+}
+/* One gutter, set by <main>: 16px phone, 24px tablet, 32px desktop. The
+   container's own 2rem padding stacked on top of main's px-4 left phones
+   with 48px of dead space per side. */
+.app-shell-content > div > main,
+.app-shell-content > main {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+@media (min-width: 768px) {
+  .app-shell-content > div > main,
+  .app-shell-content > main { padding-left: 1.5rem; padding-right: 1.5rem; }
+}
+@media (min-width: 1024px) {
+  .app-shell-content > div > main,
+  .app-shell-content > main { padding-left: 2rem; padding-right: 2rem; }
+}
+.app-shell-content main > .container {
+  padding-left: 0;
+  padding-right: 0;
+}
 @media print {
   .app-shell-content { padding: 0 !important; }
   .app-shell > div { padding-left: 0 !important; }

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { homeFor } from "@/components/shell/nav";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,8 +11,10 @@ import { errorMessage } from "@/lib/api";
 const AdminLogin = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  // After choosing a password from an emailed link: prefill and say so.
+  const arrived = (useLocation().state ?? {}) as { email?: string; notice?: string };
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(arrived.email ?? "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +26,7 @@ const AdminLogin = () => {
 
     try {
       const user = await login(email, password);
-      navigate(user.role === "super_admin" ? "/admin" : "/dashboard");
+      navigate(homeFor(user));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -40,6 +43,10 @@ const AdminLogin = () => {
         <h1 className="text-2xl font-bold mb-1 text-foreground">Welcome back</h1>
         <p className="text-sm text-muted-foreground mb-6">Sign in to manage your events and wallet.</p>
 
+        {arrived.notice && !error && (
+          <div role="status" className="mb-4 p-3 text-sm text-success bg-success/15 rounded-lg">{arrived.notice}</div>
+        )}
+
         {error && (
           <div role="alert" className="mb-4 p-3 text-sm text-destructive bg-destructive/15 rounded-lg">
             {error}
@@ -54,7 +61,10 @@ const AdminLogin = () => {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">Password</Label>
+              <Link to={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`} className="text-xs text-primary hover:underline">Forgot password?</Link>
+            </div>
             <PasswordInput id="password" autoComplete="current-password" value={password}
               onChange={(e) => setPassword(e.target.value)} required />
           </div>

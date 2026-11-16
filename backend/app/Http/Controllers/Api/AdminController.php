@@ -100,7 +100,7 @@ class AdminController extends Controller
                         'event' => $o->event?->title, 'organiser' => $o->tenant?->organization_name, 'paid_at' => $o->paid_at,
                     ]),
                 'recent_signups' => Tenant::whereNull('legacy_id')->latest('id')->limit(8)
-                    ->withCount('events')
+                    ->withCount(['events', 'users as logins_count' => fn ($u) => $u->where('is_active', true)])
                     ->get(['id', 'organization_name', 'business_type', 'payout_phone', 'onboarded_at', 'suspended', 'created_at'])
                     ->map(fn (Tenant $t) => [
                         'id' => $t->id, 'name' => $t->organization_name, 'type' => $t->business_type, 'events' => $t->events_count,
@@ -127,11 +127,13 @@ class AdminController extends Controller
                 ->when($search, fn ($q) => $q->where(fn ($w) => $w->where('organization_name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")))
                 ->when($request->string('filter')->toString(), fn ($q, $f) => match ($f) {
                     'suspended' => $q->where('suspended', true),
+                    // Nobody can sign in: imported accounts, or ones created for an organiser.
+                    'no_users' => $q->whereDoesntHave('users', fn ($u) => $u->where('is_active', true)),
                     'no_payout' => $q->whereNull('payout_phone'),
                     'selling' => $q->whereHas('events', fn ($e) => $e->whereIn('status', ['published', 'live'])->where('start_date', '>=', now())),
                     default => $q,
                 })
-                ->withCount('events')
+                ->withCount(['events', 'users as logins_count' => fn ($u) => $u->where('is_active', true)])
                 ->addSelect([
                     'gmv' => Order::selectRaw('COALESCE(SUM(total), 0)')->whereColumn('tenant_id', 'tenants.id')->where('status', 'paid'),
                     'balance' => WalletEntry::selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('tenant_id', 'tenants.id'),
@@ -141,7 +143,7 @@ class AdminController extends Controller
                 ->orderByDesc('gmv')->orderByDesc('id')
                 ->paginate($request->integer('per_page', 50), [
                     'tenants.id', 'organization_name', 'business_type', 'email', 'phone', 'payout_phone', 'payout_name',
-                    'platform_fee_percent', 'suspended', 'onboarded_at', 'created_at',
+                    'platform_fee_percent', 'suspended', 'onboarded_at', 'created_at', 'legacy_id',
                 ])
         ));
     }
@@ -235,7 +237,7 @@ class AdminController extends Controller
                     ->get(['uuid', 'name', 'channel', 'status', 'recipient_count', 'sent_count', 'failed_count', 'completed_at', 'created_at']),
                 'messages' => DB::table('message_logs')->where('tenant_id', $t->id)->latest('id')->limit(25)
                     ->get(['id', 'channel', 'type', 'to', 'subject', 'status', 'error', 'created_at']),
-                'team' => User::where('tenant_id', $t->id)->orderBy('id')->get(['id', 'name', 'email', 'phone', 'role', 'created_at', 'last_login_at']),
+                'team' => \App\Services\TeamService::list($t->id),
                 'activity' => ActivityLog::where('tenant_id', $t->id)->with('user:id,name')->latest('id')->limit(40)
                     ->get(['id', 'user_id', 'action', 'description', 'subject_type', 'subject_id', 'created_at']),
             ]);

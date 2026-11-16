@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\MerchantController;
 use App\Http\Controllers\Api\NetworkingController;
 use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\RegistrationController;
+use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use App\Http\Controllers\Api\VenueController;
 use App\Http\Controllers\Api\WalletController;
@@ -42,6 +43,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
+Route::post('auth/forgot-password', [TeamController::class, 'forgot'])->middleware('throttle:5,1');
+Route::post('auth/reset-password', [TeamController::class, 'reset'])->middleware('throttle:10,1');
 
 Route::prefix('public')->group(function () {
     Route::get('events', [EventController::class, 'publicIndex']);
@@ -202,6 +205,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ── Organizer only (destructive / configuration) ────────────────────────
     Route::middleware('role:organizer')->group(function () {
+        // Team: who can sign in to this organiser account
+        Route::get('team', [TeamController::class, 'index']);
+        Route::post('team', [TeamController::class, 'store'])->middleware('throttle:20,1');
+        Route::put('team/{user}', [TeamController::class, 'update'])->whereNumber('user');
+        Route::post('team/{user}/password', [TeamController::class, 'password'])->whereNumber('user')->middleware('throttle:10,1');
+        Route::post('team/{user}/invite', [TeamController::class, 'invite'])->whereNumber('user')->middleware('throttle:10,1');
+
         Route::post('events', [EventController::class, 'store']);
         Route::put('events/{event}', [EventController::class, 'update']);
         Route::delete('events/{event}', [EventController::class, 'destroy']);
@@ -346,6 +356,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('organisers/{tenant}', [AdminController::class, 'organiser'])->whereNumber('tenant');
         Route::get('organisers/{tenant}/{section}', [AdminController::class, 'organiserSection'])->whereNumber('tenant')->whereIn('section', ['orders', 'payouts', 'campaigns', 'messages', 'activity']);
         Route::put('organisers/{tenant}', [AdminController::class, 'updateOrganiser'])->whereNumber('tenant');
+        Route::get('organisers/{tenant}/team', [TeamController::class, 'adminIndex'])->whereNumber('tenant');
+        Route::post('organisers/{tenant}/team', [TeamController::class, 'adminStore'])->whereNumber('tenant');
+        Route::put('team/{user}', [TeamController::class, 'adminUpdate'])->whereNumber('user');
+        Route::post('team/{user}/password', [TeamController::class, 'adminPassword'])->whereNumber('user');
+        Route::post('team/{user}/invite', [TeamController::class, 'adminInvite'])->whereNumber('user')->middleware('throttle:20,1');
         Route::get('payments/unmatched', [WalletController::class, 'unmatchedC2b']);
         Route::get('payouts/pending', [WalletController::class, 'pendingPayouts']);
         Route::get('payouts', [WalletController::class, 'adminPayouts']);

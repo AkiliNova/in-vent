@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Mail\AccountMail;
 use App\Mail\CampaignMail;
 use App\Mail\PayoutMail;
 use App\Mail\TicketConfirmation;
@@ -32,7 +33,9 @@ class LogSentEmail
                 'type' => $type,
                 'to' => $to instanceof Address ? $to->getAddress() : (string) $to,
                 'subject' => $message->getSubject(),
-                'body' => self::inlineImages($message),
+                // Account emails hold a one-time sign-in link; anyone reading
+                // the log could use it, so keep the fact it was sent, not the link.
+                'body' => $type === 'account' ? '[Not stored: contains a one-time password link.]' : self::inlineImages($message),
                 'status' => config('mail.default') === 'log' ? 'logged' : 'sent',
                 'provider' => (string) config('mail.default') === 'smtp' ? (string) config('mail.mailers.smtp.host') : (string) config('mail.default'),
                 'provider_message_id' => $event->sent->getMessageId(),
@@ -75,6 +78,7 @@ class LogSentEmail
         return match ($data['__laravel_mailable'] ?? null) {
             TicketConfirmation::class => ['ticket_confirmation', $data['order']?->tenant_id ?? null, 'order', $data['order']?->id ?? null],
             CampaignMail::class => ['campaign', $data['tenantId'] ?? null, $data['campaignId'] ?? null ? 'campaign' : null, $data['campaignId'] ?? null],
+            AccountMail::class => ['account', $data['user']?->tenant_id ?? null, 'user', $data['user']?->id ?? null],
             PayoutMail::class => ['payout', $data['payout']?->tenant_id ?? null, 'payout', $data['payout']?->id ?? null],
             null => ['test', null, null, null],
             default => ['other', null, null, null],

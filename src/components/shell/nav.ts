@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, CalendarDays, Users, ScanLine, QrCode, Tag, Megaphone, Wallet, Building2,
-  ShieldCheck, Inbox, BookOpen, SlidersHorizontal, type LucideIcon,
+  ShieldCheck, Inbox, BookOpen, SlidersHorizontal, UserCog, type LucideIcon,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/api";
 
@@ -43,13 +43,25 @@ export function navFor(user: AuthUser | null): NavGroup[] {
     ];
   }
 
+  // Door staff (ushers): the gate only. The API refuses them everything else.
+  if (user?.role === "staff") {
+    return [{ label: "At the door", items: eventItems.filter((i) => STAFF_PAGES.includes(i.href)) }];
+  }
+
   return [
     { label: "Home", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, keywords: "home overview" }] },
     { label: "Events", items: eventItems },
     { label: "Engage", items: [{ href: "/campaigns", label: "Campaigns", icon: Megaphone, keywords: "sms email bulk contacts message" }] },
     { label: "Money", items: [{ href: "/payouts", label: "Wallet", icon: Wallet, keywords: "balance withdraw payouts sales" }] },
-    { label: "Account", items: [{ href: "/settings", label: "Business settings", icon: Building2, keywords: "profile payout number" }] },
+    { label: "Account", items: [
+      { href: "/settings", label: "Business settings", icon: Building2, keywords: "profile payout number" },
+      { href: "/team", label: "Team", icon: UserCog, keywords: "users staff ushers logins invite organiser password" },
+    ] },
   ];
 }
 
-export const homeFor = (user: AuthUser | null) => (user?.role === "super_admin" ? "/admin" : "/dashboard");
+/** Pages door staff can use; the rest send them to the scanner. */
+export const STAFF_PAGES = ["/scanner", "/guests", "/register"];
+
+export const homeFor = (user: AuthUser | null) =>
+  user?.role === "super_admin" ? "/admin" : user?.role === "staff" ? "/scanner" : "/dashboard";

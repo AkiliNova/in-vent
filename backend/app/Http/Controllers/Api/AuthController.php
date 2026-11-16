@@ -70,10 +70,11 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        // A user migrated from Firebase has no local hash until they set one.
+        // Invited team members, and users moved from Firebase, have no
+        // password until they choose one from an emailed link.
         if ($user && $user->password === null) {
             throw ValidationException::withMessages([
-                'email' => ['Please reset your password to finish moving your account across.'],
+                'email' => ["This account doesn't have a password yet. Use the link we emailed you, or tap \"Forgot password?\" to get a new one."],
             ]);
         }
 
