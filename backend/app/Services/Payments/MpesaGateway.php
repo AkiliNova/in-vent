@@ -20,6 +20,16 @@ class MpesaGateway
 
     public function __construct(protected ?int $tenantId = null) {}
 
+    /** Whether STK push can run at all for this tenant. */
+    public function isConfigured(): bool
+    {
+        $credential = $this->credential();
+
+        return (bool) (($credential?->get('shortcode') ?? config('services.mpesa.shortcode'))
+            && ($credential?->get('passkey') ?? config('services.mpesa.passkey'))
+            && ($credential?->get('consumer_key') ?? config('services.mpesa.consumer_key')));
+    }
+
     /** Triggers the PIN prompt on the buyer's handset. */
     public function stkPush(Order $order, string $phone, string $callbackUrl): array
     {

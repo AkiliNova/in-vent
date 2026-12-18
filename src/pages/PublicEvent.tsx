@@ -18,6 +18,9 @@ interface Order {
   reference: string;
   pay_code: string;
   paybill: string | null;
+  // Which rail the organiser collects on: the platform paybill (mpesa) or
+  // their own Kopo Kopo till. The buyer sees the same prompt either way.
+  stk_provider: "mpesa" | "kopokopo" | null;
   total: string;
   status: string;
 }
@@ -152,10 +155,10 @@ export default function PublicEvent() {
   };
 
   const sendStk = async (o: Order, phone: string) => {
-    if (!phone) return;
+    if (!phone || !o.stk_provider) return;
     setStkSent(false);
     try {
-      await api.post(`public/orders/${o.reference}/pay/mpesa`, { phone });
+      await api.post(`public/orders/${o.reference}/pay/${o.stk_provider}`, { phone });
       setStkSent(true);
     } catch (err) {
       setError(o.paybill ? `${errorMessage(err)} You can still pay with the paybill below.` : `${errorMessage(err)} Check the number and press Send again.`);
@@ -267,6 +270,7 @@ export default function PublicEvent() {
                     </div>
                   )}
 
+                  {order.stk_provider && (
                   <div className="rounded-xl bg-secondary/60 p-4 space-y-2">
                     <div className="flex items-center gap-2 font-medium text-foreground"><Smartphone className="w-4 h-4 text-primary" /> M-Pesa prompt</div>
                     <p className="text-sm text-muted-foreground">
@@ -277,6 +281,7 @@ export default function PublicEvent() {
                       <Button variant="secondary" onClick={() => sendStk(order, buyer.phone)}>{stkSent ? "Resend" : "Send"}</Button>
                     </div>
                   </div>
+                  )}
 
                   {order.paybill && (
                     <div className="rounded-xl bg-secondary/60 p-4 space-y-2 text-sm">
@@ -287,6 +292,9 @@ export default function PublicEvent() {
                         <dt className="text-muted-foreground">Amount</dt><dd className="font-mono text-foreground">{Math.ceil(Number(order.total))}</dd>
                       </dl>
                     </div>
+                  )}
+                  {!order.stk_provider && !order.paybill && (
+                    <p className="text-sm text-destructive">This organiser can't take online payments right now. Get in touch with them to pay another way.</p>
                   )}
                   {error && <p className="text-sm text-destructive">{error}</p>}
                 </div>

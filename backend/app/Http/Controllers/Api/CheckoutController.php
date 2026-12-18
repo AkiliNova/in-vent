@@ -7,7 +7,9 @@ use App\Models\Event;
 use App\Models\Order;
 use App\Models\PromoCode;
 use App\Services\OrderService;
+use App\Services\Payments\KopokopoGateway;
 use App\Services\Payments\MpesaGateway;
+use App\Services\Payments\PaymentMethods;
 use App\Services\Payments\PesapalGateway;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -84,6 +86,7 @@ class CheckoutController extends Controller
             'reference' => $order->reference,
             'pay_code' => $order->pay_code,
             'paybill' => config('tikooh.paybill'),
+            'stk_provider' => PaymentMethods::stkProvider($order->tenant_id),
             'total' => $order->total,
             'currency' => $order->currency,
             'status' => $order->status,
@@ -100,6 +103,25 @@ class CheckoutController extends Controller
             ->createOrder($order, config('app.frontend_url').'/payment-response'));
 
         return response()->json(['redirect_url' => $url]);
+    }
+
+    /**
+     * Triggers the M-Pesa prompt through the organiser's Kopo Kopo till.
+     * Only organisers an admin has switched on can use this, so a buyer
+     * cannot route a payment away from the platform paybill by hand.
+     */
+    public function payWithKopokopo(Request $request, string $reference): JsonResponse
+    {
+        $data = $request->validate(['phone' => ['required', 'string', 'max:32']]);
+
+        $order = $this->pendingOrder($reference);
+
+        abort_unless(KopokopoGateway::availableFor($order->tenant_id), 422, 'This organiser is not set up for Kopo Kopo payments.');
+
+        $result = TenantContext::withoutScoping(fn () => (new KopokopoGateway($order->tenant_id))
+            ->stkPush($order, $data['phone'], route('webhooks.kopokopo')));
+
+        return response()->json($result);
     }
 
     /** Triggers the M-Pesa prompt on the buyer's phone. */
@@ -135,6 +157,7 @@ class CheckoutController extends Controller
             'reference' => $order->reference,
             'pay_code' => $order->pay_code,
             'paybill' => config('tikooh.paybill'),
+            'stk_provider' => PaymentMethods::stkProvider($order->tenant_id),
             'status' => $order->status,
             'total' => $order->total,
             'currency' => $order->currency,
@@ -166,6 +189,8 @@ class CheckoutController extends Controller
         try {
             if ($order->provider === 'pesapal') {
                 $result = (new PesapalGateway($order->tenant_id))->verify($order->provider_reference);
+            } elseif ($order->provider === 'kopokopo') {
+                $result = (new KopokopoGateway($order->tenant_id))->query($order->provider_reference);
             } elseif ($order->provider === 'mpesa') {
                 $result = (new MpesaGateway($order->tenant_id))->query($order->provider_reference);
             } else {

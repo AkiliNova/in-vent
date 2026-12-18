@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AttendeeController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BadgeController;
 use App\Http\Controllers\Api\BlogController;
+use App\Http\Controllers\Api\AdminPaymentController;
 use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\CampaignController;
 use App\Http\Controllers\Api\ContactController;
@@ -60,6 +61,7 @@ Route::prefix('public')->group(function () {
     Route::post('events/{uuid}/orders', [CheckoutController::class, 'createOrder'])->middleware('throttle:10,1');
     Route::post('orders/{reference}/pay/pesapal', [CheckoutController::class, 'payWithPesapal'])->middleware('throttle:10,1');
     Route::post('orders/{reference}/pay/mpesa', [CheckoutController::class, 'payWithMpesa'])->middleware('throttle:10,1');
+    Route::post('orders/{reference}/pay/kopokopo', [CheckoutController::class, 'payWithKopokopo'])->middleware('throttle:10,1');
     Route::get('orders/{reference}', [CheckoutController::class, 'status']);
     Route::post('my-tickets', [CheckoutController::class, 'myTickets'])->middleware('throttle:10,1');
 
@@ -94,6 +96,8 @@ Route::prefix('public')->group(function () {
 
 Route::post('webhooks/pesapal', [PaymentWebhookController::class, 'pesapal'])->name('webhooks.pesapal');
 Route::post('webhooks/mpesa', [PaymentWebhookController::class, 'mpesa'])->name('webhooks.mpesa');
+// Kopo Kopo signs this body; the handler verifies it and re-reads the payment.
+Route::post('webhooks/kopokopo', [PaymentWebhookController::class, 'kopokopo'])->name('webhooks.kopokopo')->middleware('throttle:120,1');
 
 // GET answers provider "is this URL alive?" checks; reports arrive by POST.
 Route::get('webhooks/africastalking/delivery', fn () => response('ok', 200))->middleware('throttle:60,1');
@@ -354,6 +358,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('dashboard', [AdminController::class, 'overview']);
         Route::get('organisers', [AdminController::class, 'organisers']);
         Route::get('organisers/{tenant}', [AdminController::class, 'organiser'])->whereNumber('tenant');
+        Route::get('organisers/{tenant}/payments', [AdminPaymentController::class, 'show'])->whereNumber('tenant');
+        Route::put('organisers/{tenant}/payments', [AdminPaymentController::class, 'update'])->whereNumber('tenant');
         Route::get('organisers/{tenant}/{section}', [AdminController::class, 'organiserSection'])->whereNumber('tenant')->whereIn('section', ['orders', 'payouts', 'campaigns', 'messages', 'activity']);
         Route::put('organisers/{tenant}', [AdminController::class, 'updateOrganiser'])->whereNumber('tenant');
         Route::get('organisers/{tenant}/team', [TeamController::class, 'adminIndex'])->whereNumber('tenant');

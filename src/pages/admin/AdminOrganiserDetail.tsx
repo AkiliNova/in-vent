@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, Loader2, Pencil, Ban, CheckCircle2, CalendarDays, Ticket, Users, Wallet, TrendingUp,
-  Receipt, Mail, MessageSquare, Megaphone, ShieldCheck, Activity, ExternalLink, ScanLine, Percent,
+  Receipt, Mail, MessageSquare, Megaphone, ShieldCheck, Activity, ExternalLink, ScanLine, Percent, CreditCard,
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { api, errorMessage, kes } from "@/lib/api";
 import { Page } from "@/lib/paging";
 import Pager from "@/components/Pager";
 import TeamManager, { type TeamMember } from "@/components/team/TeamManager";
+import PaymentRailsDialog from "@/components/admin/PaymentRailsDialog";
 
 interface Organiser {
   id: number; uuid: string; organization_name: string; business_type: string | null; contact_person: string | null;
@@ -93,6 +94,7 @@ export default function AdminOrganiserDetail() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [fee, setFee] = useState<string | null>(null);
+  const [rails, setRails] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [sectionPage, setSectionPage] = useState<Partial<Record<PagedSection, number>>>({});
@@ -194,6 +196,7 @@ export default function AdminOrganiserDetail() {
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={openEdit}><Pencil className="w-4 h-4 mr-2" /> Edit details</Button>
                 <Button variant="outline" onClick={() => setFee(o.platform_fee_percent !== null ? String(Number(o.platform_fee_percent)) : "")}><Percent className="w-4 h-4 mr-2" /> Fee</Button>
+                <Button variant="outline" onClick={() => setRails(true)}><CreditCard className="w-4 h-4 mr-2" /> Payments</Button>
                 <Button variant="outline" disabled={saving} className={o.suspended ? "" : "text-destructive"}
                   onClick={() => update({ suspended: !o.suspended }, o.suspended ? "Reinstated" : "Suspended. They can't sign in or sell.")}>
                   {o.suspended ? <><CheckCircle2 className="w-4 h-4 mr-2" /> Reinstate</> : <><Ban className="w-4 h-4 mr-2" /> Suspend</>}
@@ -375,6 +378,8 @@ export default function AdminOrganiserDetail() {
           </div>
         </div>
       </main>
+
+      <PaymentRailsDialog tenantId={id!} organisation={o.organization_name} open={rails} onClose={() => setRails(false)} />
 
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">

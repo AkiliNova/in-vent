@@ -86,6 +86,18 @@ class PlatformSettings
                     ['key' => 'services.mpesa.b2c.consumer_secret', 'label' => 'B2C consumer secret', 'type' => 'secret'],
                 ],
             ],
+            'kopokopo' => [
+                'title' => 'Kopo Kopo',
+                'description' => 'The platform-wide Kopo Kopo application, used by organisers who have Kopo Kopo switched on but no till of their own. Values come from the Kopo Kopo dashboard (Settings → API keys).',
+                'danger' => true,
+                'fields' => [
+                    ['key' => 'services.kopokopo.sandbox', 'label' => 'Sandbox mode', 'type' => 'bool'],
+                    ['key' => 'services.kopokopo.till_number', 'label' => 'Till / online payments account', 'type' => 'text', 'help' => 'The till money is collected into, e.g. K123456.'],
+                    ['key' => 'services.kopokopo.client_id', 'label' => 'Client ID (application key)', 'type' => 'secret'],
+                    ['key' => 'services.kopokopo.client_secret', 'label' => 'Client secret', 'type' => 'secret'],
+                    ['key' => 'services.kopokopo.api_key', 'label' => 'API key', 'type' => 'secret', 'help' => 'Signs the callbacks Kopo Kopo posts back. Without it, results are rejected.'],
+                ],
+            ],
             'telegram' => [
                 'title' => 'Telegram alerts',
                 'description' => 'Ops reports and payout reminders. Create a bot with @BotFather.',

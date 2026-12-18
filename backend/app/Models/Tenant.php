@@ -70,6 +70,16 @@ class Tenant extends Model
         return $this->hasMany(IntegrationCredential::class);
     }
 
+    /**
+     * Which checkout rails an admin has switched on for this organiser.
+     * Kopo Kopo is opt-in — an organiser only collects into their own till
+     * once a platform admin has turned it on for them.
+     */
+    public function paymentMethodEnabled(string $method): bool
+    {
+        return (bool) data_get($this->settings, "payments.{$method}", $method !== 'kopokopo');
+    }
+
     /** Feature flags, e.g. moduleEnabled('networking'). */
     public function moduleEnabled(string $module): bool
     {

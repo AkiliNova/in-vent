@@ -45,6 +45,75 @@ Artisan::command('tikooh:register-c2b {--confirm}', function () {
 })->purpose('Register the C2B confirmation/validation URLs with Safaricom');
 
 /*
+ * Subscribes this app to a Kopo Kopo till's payment webhooks. STK results
+ * already arrive on the per-request callback, so this is only needed to hear
+ * about payments made straight to the till. Dry run unless --confirm.
+ */
+Artisan::command('tikooh:kopokopo-webhooks {--tenant= : Organiser id, for their own till} {--till=} {--confirm}', function () {
+    $tenant = $this->option('tenant') ? (int) $this->option('tenant') : null;
+    $gateway = new \App\Services\Payments\KopokopoGateway($tenant);
+
+    if (! $gateway->isConfigured()) {
+        $this->error('Kopo Kopo is not configured'.($tenant ? " for organiser {$tenant}" : '').'.');
+
+        return 1;
+    }
+
+    $url = route('webhooks.kopokopo');
+    $events = ['buygoods_transaction_received', 'buygoods_transaction_reversed'];
+
+    $this->line(sprintf('Subscribing %s (%s) to:', $this->option('till') ?: 'the configured till', $gateway->isSandbox() ? 'sandbox' : 'production'));
+    foreach ($events as $event) {
+        $this->line("  {$event} → {$url}");
+    }
+
+    if (! str_starts_with($url, 'https://')) {
+        $this->error('Kopo Kopo only accepts HTTPS webhook URLs. Check APP_URL.');
+
+        return 1;
+    }
+
+    if (! $this->option('confirm')) {
+        $this->warn('Dry run. Re-run with --confirm to subscribe.');
+
+        return 1;
+    }
+
+    $failed = 0;
+
+    foreach ($events as $event) {
+        $result = $gateway->subscribeWebhook($event, $url, $this->option('till'));
+        $this->line($event.': '.json_encode($result));
+        $failed += $result['ok'] ? 0 : 1;
+    }
+
+    return $failed === 0 ? 0 : 1;
+})->purpose('Subscribe to a Kopo Kopo till\'s payment webhooks');
+
+/*
+ * Proves the Kopo Kopo keys work before a real buyer relies on them: asks for
+ * an access token and reports what is configured. Reads nothing, sends no money.
+ */
+Artisan::command('tikooh:kopokopo-check {--tenant= : Check one organiser\'s own till instead of the platform application}', function () {
+    $tenant = $this->option('tenant') ? (int) $this->option('tenant') : null;
+    $result = (new \App\Services\Payments\KopokopoGateway($tenant))->checkCredentials();
+
+    $this->line('Environment: '.$result['environment']);
+    $this->line('Till:        '.($result['till'] ?: 'NOT SET — checkout cannot push without it'));
+    $this->line('API key:     '.($result['has_api_key'] ? 'set' : 'MISSING — payment results would be rejected'));
+
+    if (! $result['ok']) {
+        $this->error('Authentication failed: '.$result['error']);
+
+        return 1;
+    }
+
+    $this->info('Authenticated. Kopo Kopo accepted the client ID and secret.');
+
+    return $result['till'] && $result['has_api_key'] ? 0 : 1;
+})->purpose('Check the Kopo Kopo credentials and report what is configured');
+
+/*
  * B2C refuses to run after Safaricom rejects the initiator (2001/8006),
  * because retrying with a wrong password re-locks it. Clear only after the
  * operator password has been reset on the M-Pesa Org portal and updated in .env.

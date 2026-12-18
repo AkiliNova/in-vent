@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WalletEntry;
 use App\Services\Notify\Telegram;
+use App\Services\Payments\KopokopoGateway;
 use App\Services\Payments\MpesaGateway;
 use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -74,6 +75,13 @@ class WalletService
         // Cash taken at the door is already in the organiser's hand; crediting
         // it would let them withdraw it a second time.
         if (in_array($order->provider, ['cash', 'complimentary'], true)) {
+            return;
+        }
+
+        // Same for an organiser collecting into their own Kopo Kopo till: the
+        // buyer paid them, not the platform, so there is no balance to hold
+        // and no fee to take out of money we never received.
+        if ($order->provider === 'kopokopo' && KopokopoGateway::collectsDirectly($order->tenant_id)) {
             return;
         }
 

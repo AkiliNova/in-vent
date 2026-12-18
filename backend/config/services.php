@@ -48,6 +48,17 @@ return [
         'sandbox' => (bool) env('PESAPAL_SANDBOX', false),
     ],
 
+    // Kopo Kopo (K2) collections. Per-organiser tills live in
+    // integration_credentials; these are the platform-wide fallback.
+    'kopokopo' => [
+        'client_id' => env('KOPOKOPO_CLIENT_ID'),
+        'client_secret' => env('KOPOKOPO_CLIENT_SECRET'),
+        // Signs the callbacks and webhooks Kopo Kopo posts to us.
+        'api_key' => env('KOPOKOPO_API_KEY'),
+        'till_number' => env('KOPOKOPO_TILL_NUMBER'),
+        'sandbox' => (bool) env('KOPOKOPO_SANDBOX', false),
+    ],
+
     'mpesa' => [
         'consumer_key' => env('MPESA_CONSUMER_KEY'),
         'consumer_secret' => env('MPESA_CONSUMER_SECRET'),
