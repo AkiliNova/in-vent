@@ -17,7 +17,10 @@ class AttendeeController extends Controller
     public function index(Request $request, Event $event): JsonResponse
     {
         $attendees = $event->attendees()
-            ->with('badge:id,attendee_id,status,serial')
+            // Qualified columns: badge() is a latestOfMany relation, so Eloquent
+            // self-joins a derived table that also has attendee_id. MySQL rejects
+            // the bare column as ambiguous (SQLite does not, hence the test below).
+            ->with('badge:badges.id,badges.attendee_id,badges.status,badges.serial')
             ->when($request->string('search')->toString(), fn ($q, $s) => $q->where(
                 fn ($w) => $w->where('first_name', 'like', "%{$s}%")
                     ->orWhere('last_name', 'like', "%{$s}%")
