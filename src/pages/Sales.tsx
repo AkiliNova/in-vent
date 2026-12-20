@@ -4,7 +4,7 @@ import Navigation from "@/components/Navigation";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { api, errorMessage, kes } from "@/lib/api";
+import { api, errorMessage, isMissingEndpoint, kes } from "@/lib/api";
 import type { Page } from "@/lib/paging";
 import Pager from "@/components/Pager";
 
@@ -87,14 +87,19 @@ export default function Sales() {
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
+  // This page can reach the server before the endpoint it needs does.
+  const [absent, setAbsent] = useState(false);
 
   useEffect(() => {
     setLoading(true);
     const t = window.setTimeout(() => {
       const qs = new URLSearchParams({ page: String(n), q, status: status || "all" }).toString();
       api.get<Result>(`sales?${qs}`)
-        .then(setResult)
-        .catch((e) => toast({ title: "Couldn't load sales", description: errorMessage(e), variant: "destructive" }))
+        .then((r) => { setResult(r); setAbsent(false); })
+        .catch((e) => {
+          if (isMissingEndpoint(e)) { setAbsent(true); return; }
+          toast({ title: "Couldn't load sales", description: errorMessage(e), variant: "destructive" });
+        })
         .finally(() => setLoading(false));
     }, 250);
     return () => window.clearTimeout(t);
@@ -188,7 +193,15 @@ export default function Sales() {
             </p>
           )}
 
-          {loading && !result ? (
+          {absent ? (
+            <div className="glass rounded-2xl p-12 text-center space-y-2">
+              <Banknote className="w-8 h-8 text-muted-foreground mx-auto" />
+              <p className="text-foreground font-medium">Not switched on yet.</p>
+              <p className="text-sm text-muted-foreground">
+                Checking a payment by phone number is nearly ready — it needs the next server update.
+              </p>
+            </div>
+          ) : loading && !result ? (
             <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
           ) : !result || result.orders.data.length === 0 ? (
             <div className="glass rounded-2xl p-12 text-center text-muted-foreground">

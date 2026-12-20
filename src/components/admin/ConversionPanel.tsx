@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { TrendingDown, Loader2, ExternalLink } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { api, errorMessage, kes } from "@/lib/api";
+import { api, errorMessage, isMissingEndpoint, kes } from "@/lib/api";
 
 interface Conversion {
   range: { days: number; from: string };
@@ -43,14 +43,23 @@ export default function ConversionPanel() {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Conversion | null>(null);
   const [loading, setLoading] = useState(true);
+  // The SPA ships through Vercel and the API through the server, so this page
+  // can be newer than the endpoint behind it. Missing is not broken: hide the
+  // panel rather than shouting a 404 at somebody who can do nothing about it.
+  const [absent, setAbsent] = useState(false);
 
   useEffect(() => {
     setLoading(true);
     api.get<Conversion>(`admin/payments/conversion?days=${days}`)
-      .then(setData)
-      .catch((e) => toast({ title: "Couldn't load conversion", description: errorMessage(e), variant: "destructive" }))
+      .then((d) => { setData(d); setAbsent(false); })
+      .catch((e) => {
+        if (isMissingEndpoint(e)) { setAbsent(true); return; }
+        toast({ title: "Couldn't load conversion", description: errorMessage(e), variant: "destructive" });
+      })
       .finally(() => setLoading(false));
   }, [days]);
+
+  if (absent) return null;
 
   const f = data?.funnel;
   // Below this, something is wrong rather than merely normal: M-Pesa's own

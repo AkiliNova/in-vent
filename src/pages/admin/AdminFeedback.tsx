@@ -5,7 +5,7 @@ import Navigation from "@/components/Navigation";
 import Pager from "@/components/Pager";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/context/AuthContext";
-import { api, errorMessage, kes } from "@/lib/api";
+import { api, errorMessage, isMissingEndpoint, kes } from "@/lib/api";
 import type { Page } from "@/lib/paging";
 
 interface Row {
@@ -71,12 +71,17 @@ export default function AdminFeedback() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [n, setN] = useState(1);
   const [loading, setLoading] = useState(true);
+  // This screen can be newer than the endpoint behind it; say so plainly.
+  const [absent, setAbsent] = useState(false);
 
   useEffect(() => {
     setLoading(true);
     api.get<{ summary: Summary; feedback: Page<Row> }>(`admin/organiser-feedback?page=${n}&per_page=25`)
-      .then((r) => { setSummary(r.summary); setPage(r.feedback); })
-      .catch((e) => toast({ title: "Couldn't load feedback", description: errorMessage(e), variant: "destructive" }))
+      .then((r) => { setSummary(r.summary); setPage(r.feedback); setAbsent(false); })
+      .catch((e) => {
+        if (isMissingEndpoint(e)) { setAbsent(true); return; }
+        toast({ title: "Couldn't load feedback", description: errorMessage(e), variant: "destructive" });
+      })
       .finally(() => setLoading(false));
   }, [n]);
 
@@ -114,7 +119,15 @@ export default function AdminFeedback() {
             </div>
           )}
 
-          {loading && !page ? (
+          {absent ? (
+            <div className="glass rounded-2xl p-8 text-center space-y-2">
+              <MessageSquareQuote className="w-8 h-8 text-muted-foreground mx-auto" />
+              <p className="text-foreground font-medium">Not switched on yet.</p>
+              <p className="text-sm text-muted-foreground">
+                This screen is ready, but the server it reads from has not been updated yet.
+              </p>
+            </div>
+          ) : loading && !page ? (
             <div className="py-16 text-center"><Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" /></div>
           ) : !page?.data.length ? (
             <div className="glass rounded-2xl p-8 text-center space-y-2">

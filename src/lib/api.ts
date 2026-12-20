@@ -83,6 +83,16 @@ export const api = {
 export const errorMessage = (e: unknown) =>
   e instanceof ApiError ? e.friendly : e instanceof Error ? e.message : "Something went wrong.";
 
+/**
+ * Whether the API behind this page has no such endpoint.
+ *
+ * The SPA ships through Vercel and the API through the server, so a browser
+ * can hold a build newer than the API answering it. A screen that is simply
+ * ahead of its endpoint should say so quietly rather than raise an error
+ * nobody looking at it can act on.
+ */
+export const isMissingEndpoint = (e: unknown) => e instanceof ApiError && e.status === 404;
+
 export const kes = (n: number | string | null | undefined) =>
   `KES ${Number(n || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
 
