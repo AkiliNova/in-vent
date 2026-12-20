@@ -1,33 +1,36 @@
 import { useState, useEffect } from "react";
-import { fetchPublicEvents } from "@/lib/api";
+import { fetchPublicEvents, type PublicEvent } from "@/lib/api";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, MapPin, Calendar, Ticket, ArrowRight, Smartphone, QrCode, Zap, Sparkles } from "lucide-react";
+import { Search, MapPin, Calendar, Ticket, ArrowRight, Smartphone, QrCode, ShieldCheck } from "lucide-react";
 import EventImg from "./EventImg";
+import { whenLabel } from "./EventCard";
 
-interface HeroEvent {
-  id: string;
-  title: string;
-  price: number;
-  images: string[];
-  link: string;
-  startDate: string;
-  location?: string;
-}
+/**
+ * The first screen. Two jobs, in this order: make it obvious this is where
+ * Kenyan events are bought, and put a real event in front of the visitor.
+ *
+ * The old version featured only upcoming events that had a cover image, so on
+ * a quiet night it rendered "New events are on the way" — a dead storefront as
+ * the first thing anyone saw. It now falls back through what is actually
+ * there: on sale now, then the most recent thing that happened, which reads as
+ * a track record rather than an empty room.
+ */
 
 const CATEGORIES = [
-  { label: "🎵 Music", value: "Music" },
-  { label: "😂 Comedy", value: "Comedy" },
-  { label: "⚽ Sports", value: "Football" },
-  { label: "🎨 Arts", value: "Arts" },
-  { label: "🍽️ Food", value: "Food" },
-  { label: "🏋️ Fitness", value: "Fitness" },
+  { label: "Music", value: "Music" },
+  { label: "Comedy", value: "Comedy" },
+  { label: "Sports", value: "Football" },
+  { label: "Arts", value: "Arts" },
+  { label: "Food", value: "Food" },
+  { label: "Fitness", value: "Fitness" },
 ];
 
-const ROTATE_MS = 5000;
+const ROTATE_MS = 6000;
 
 export default function HeroSection() {
   const navigate = useNavigate();
-  const [events, setEvents] = useState<HeroEvent[]>([]);
+  const [events, setEvents] = useState<PublicEvent[]>([]);
+  const [fallback, setFallback] = useState(false);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -35,10 +38,38 @@ export default function HeroSection() {
 
   useEffect(() => {
     let live = true;
-    fetchPublicEvents()
-      .then((all) => live && setEvents(all.filter((e) => e.images.length > 0).slice(0, 5)))
-      .catch(() => {})
-      .finally(() => live && setLoading(false));
+
+    (async () => {
+      // This panel is the largest image on the site, so an event with real
+      // artwork goes first — but never at the cost of showing nothing.
+      const withArtFirst = (list: PublicEvent[]) => {
+        const art = list.filter((e) => e.images.length > 0);
+        return (art.length ? art : list).slice(0, 5);
+      };
+
+      try {
+        const upcoming = await fetchPublicEvents();
+        const onSale = upcoming.filter((e) => !e.isSoldOut);
+
+        if (live && onSale.length) {
+          setEvents(withArtFirst(onSale));
+          return;
+        }
+
+        // Nothing on sale tonight. Show what just happened instead of an
+        // apology: these are real events people went to.
+        const past = await fetchPublicEvents({ when: "past", per_page: "12" });
+        if (live) {
+          setEvents(withArtFirst(past));
+          setFallback(past.length > 0);
+        }
+      } catch {
+        /* the panel simply stays empty; the page still works */
+      } finally {
+        if (live) setLoading(false);
+      }
+    })();
+
     return () => { live = false; };
   }, []);
 
@@ -54,7 +85,7 @@ export default function HeroSection() {
   };
 
   const ev = events[active];
-  const price = (p: number) => (p > 0 ? `KES ${p.toLocaleString()}` : "Free");
+  const when = ev ? whenLabel(ev.startDate, ev.isPast) : null;
 
   return (
     <section className="relative overflow-hidden bg-[#07071a]">
@@ -67,7 +98,7 @@ export default function HeroSection() {
           style={{ backgroundImage: "linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px)", backgroundSize: "56px 56px" }} />
       </div>
 
-      <div className="container relative z-10 mx-auto grid min-h-[100svh] items-center gap-12 px-6 pt-28 pb-16 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+      <div className="container relative z-10 mx-auto grid items-center gap-12 px-6 pt-28 pb-20 lg:min-h-[92svh] lg:grid-cols-[1.05fr_1fr] lg:gap-10">
         {/* ── Copy ── */}
         <div className="flex flex-col gap-7 animate-slide-up">
           <div className="inline-flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/80 backdrop-blur">
@@ -85,14 +116,14 @@ export default function HeroSection() {
           </h1>
 
           <p className="max-w-md text-lg leading-relaxed text-white/60">
-            Concerts, comedy, festivals and games. Pay with M-Pesa in seconds and your QR ticket lands by email and SMS.
+            Concerts, comedy, festivals and games across Kenya. Pay with M-Pesa on your phone and your QR ticket arrives by SMS and email.
           </p>
 
           <form onSubmit={search} className="w-full max-w-lg">
             <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.07] p-2 pl-4 backdrop-blur-md transition-colors focus-within:border-[#3ED2D1]/60">
               <Search className="h-5 w-5 flex-shrink-0 text-white/40" />
               <input
-                type="text"
+                type="search"
                 placeholder="Search events, artists, venues…"
                 aria-label="Search events"
                 className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/40 focus:outline-none"
@@ -108,99 +139,90 @@ export default function HeroSection() {
           <div className="flex max-w-lg flex-wrap gap-2">
             {CATEGORIES.map((c) => (
               <button key={c.value} onClick={() => navigate(`/search-events?type=${encodeURIComponent(c.value)}`)}
-                className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/70 transition hover:border-white/25 hover:bg-white/10 hover:text-white">
+                className="rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs text-white/70 transition hover:border-white/25 hover:bg-white/10 hover:text-white">
                 {c.label}
               </button>
             ))}
           </div>
 
+          {/* What a buyer is actually worried about, answered up front. The
+              hold is the promise no competitor makes. */}
           <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-xs text-white/50">
             {[
               { icon: Smartphone, label: "Pay with M-Pesa" },
-              { icon: QrCode, label: "QR ticket by email & SMS" },
-              { icon: Zap, label: "Scanned in a second" },
+              { icon: QrCode, label: "QR ticket by SMS & email" },
+              { icon: ShieldCheck, label: "Nothing charged until you approve" },
             ].map((b) => (
               <span key={b.label} className="flex items-center gap-2"><b.icon className="h-3.5 w-3.5 text-[#3ED2D1]" />{b.label}</span>
             ))}
           </div>
         </div>
 
-        {/* ── Featured events ── */}
+        {/* ── Featured event ── */}
         <div className="relative" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-          {/* Floating "ticket" accents */}
-          <div className="absolute -left-6 top-10 z-20 hidden rotate-[-8deg] rounded-2xl border border-white/10 bg-[#0d0d26]/90 px-4 py-3 shadow-2xl backdrop-blur md:block animate-float">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#3ED2D1]/15"><QrCode className="h-5 w-5 text-[#3ED2D1]" /></div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-white/40">Admit one</div>
-                <div className="text-sm font-semibold text-white">Checked in ✓</div>
-              </div>
-            </div>
-          </div>
-          <div className="absolute -right-3 bottom-24 z-20 hidden rotate-[6deg] rounded-2xl border border-white/10 bg-[#0d0d26]/90 px-4 py-3 shadow-2xl backdrop-blur md:block animate-float" style={{ animationDelay: "1.5s" }}>
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F32B81]/15"><Smartphone className="h-5 w-5 text-[#F32B81]" /></div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-white/40">M-Pesa</div>
-                <div className="text-sm font-semibold text-white">Payment received</div>
-              </div>
-            </div>
-          </div>
-
           <div className="relative h-[380px] overflow-hidden rounded-[28px] border border-white/10 shadow-2xl shadow-black/50 md:h-[480px]">
             {loading ? (
               <div className="flex h-full w-full items-center justify-center bg-white/5 animate-pulse"><Ticket className="h-12 w-12 text-white/10" /></div>
             ) : ev ? (
               <div key={ev.id} className="absolute inset-0 animate-fade-in" style={{ animationDuration: "0.6s" }}>
-                <EventImg src={ev.images[0]} alt={ev.title} title={ev.title}
+                <EventImg src={ev.images[0]} alt="" title={ev.title} loading="eager"
                   className="absolute inset-0 h-full w-full scale-105 object-cover" placeholderClassName="absolute inset-0 h-full w-full" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#07071a] via-[#07071a]/40 to-transparent" />
-                <div className="absolute right-4 top-4 rounded-full bg-white/95 px-3 py-1 text-sm font-bold text-[#07071a] shadow-lg">{price(ev.price)}</div>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#07071a] via-[#07071a]/50 to-transparent" />
+
+                <div className="absolute right-4 top-4 rounded-full bg-white/95 px-3 py-1 text-sm font-bold text-[#07071a] shadow-lg">
+                  {ev.isFree ? "Free" : ev.price > 0 ? `KES ${ev.price.toLocaleString("en-KE")}` : "Tickets"}
+                </div>
+
                 <div className="absolute inset-x-0 bottom-0 p-6 md:p-8">
                   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/70">
-                    <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />
-                      {new Date(ev.startDate).toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short" })}</span>
+                    <span className="flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5" />
+                      {when?.text}
+                    </span>
                     {ev.location && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{ev.location}</span>}
                   </div>
-                  <h3 className="mb-4 font-display text-2xl font-bold leading-tight text-white md:text-3xl">{ev.title}</h3>
+                  <h2 className="mb-4 font-display text-2xl font-bold leading-tight text-white md:text-3xl">{ev.title}</h2>
                   <Link to={ev.link} className="inline-flex items-center gap-2 rounded-xl bg-[#F32B81] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#F32B81]/30 transition hover:bg-[#E02575]">
-                    Get tickets <ArrowRight className="h-4 w-4" />
+                    {fallback ? "See how it went" : "Get tickets"} <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>
-                {/* Progress for the auto-rotate */}
+
                 {events.length > 1 && (
                   <div className="absolute inset-x-6 top-4 flex gap-1.5 md:inset-x-8">
                     {events.map((_, i) => (
                       <button key={i} aria-label={`Show event ${i + 1}`} onClick={() => setActive(i)} className="h-1 flex-1 overflow-hidden rounded-full bg-white/20">
-                        <span className={`block h-full rounded-full bg-white ${i < active ? "w-full" : i === active ? (paused ? "w-full" : "animate-[grow_5s_linear_forwards] w-0") : "w-0"}`} />
+                        <span className={`block h-full rounded-full bg-white ${i < active ? "w-full" : i === active ? (paused ? "w-full" : "animate-[grow_6s_linear_forwards] w-0") : "w-0"}`} />
                       </button>
                     ))}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-white/5 text-center">
-                <Sparkles className="h-12 w-12 text-[#F32B81]/50" />
-                <p className="text-white/60">New events are on the way.</p>
-                <Link to="/onboarding" className="text-sm font-medium text-[#3ED2D1] hover:underline">Hosting one? List it on Tikooh →</Link>
+              /* Even with nothing to show, this is a working product, not a
+                 coming-soon page. */
+              <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-white/5 px-8 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F32B81]/15"><Ticket className="h-7 w-7 text-[#F32B81]" /></div>
+                <p className="font-display text-xl font-bold text-white">Nothing on sale this minute</p>
+                <p className="max-w-xs text-sm text-white/55">Organisers list here all week. Search what's coming, or put your own event on sale tonight.</p>
+                <Link to="/onboarding" className="text-sm font-semibold text-[#3ED2D1] hover:underline">List your event →</Link>
               </div>
             )}
           </div>
+
+          {fallback && ev && (
+            <p className="mt-3 text-center text-xs text-white/40">Recently on Tikooh — search above for what's coming up</p>
+          )}
 
           {events.length > 1 && (
             <div className="mt-3 grid grid-cols-5 gap-2">
               {events.map((e, i) => (
                 <button key={e.id} onClick={() => setActive(i)} aria-label={e.title}
                   className={`relative h-14 overflow-hidden rounded-xl transition ${i === active ? "ring-2 ring-[#F32B81] ring-offset-2 ring-offset-[#07071a]" : "opacity-50 hover:opacity-90"}`}>
-                  <EventImg src={e.images[0]} alt="" title={e.title} className="h-full w-full object-cover" placeholderClassName="h-full w-full" />
+                  <EventImg src={e.images[0]} alt="" title={e.title} loading="lazy" className="h-full w-full object-cover" placeholderClassName="h-full w-full" />
                 </button>
               ))}
             </div>
           )}
-
-          <Link to="/search-events" className="mt-4 flex items-center justify-center gap-2 py-1 text-sm text-white/50 transition hover:text-white">
-            Browse all events <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
         </div>
       </div>
     </section>

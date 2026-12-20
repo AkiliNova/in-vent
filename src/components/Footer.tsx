@@ -24,7 +24,7 @@ const footerLinks = [
     heading: 'Company',
     items: [
       { label: 'About Us', to: '/help' },
-      { label: 'Pricing', to: '/#pricing' },
+      { label: 'Pricing', to: '/help' },
       { label: 'Privacy Policy', to: '/help' },
       { label: 'Terms of Service', to: '/help' },
     ],
@@ -74,11 +74,13 @@ const paymentBadges = [
   { label: 'M-Pesa', color: 'bg-green-500' },
 ];
 
-export default function Footer() {
+export default function Footer({ hideSellCta = false }: { hideSellCta?: boolean }) {
   return (
     <footer className="bg-[#07071a] border-t border-white/5 text-white">
 
-      {/* ── Top CTA strip ── */}
+      {/* ── Top CTA strip. Hidden where the page has already made this pitch,
+           so the same pink button does not appear twice in one screen. ── */}
+      {!hideSellCta && (
       <div className="border-b border-white/5 bg-gradient-to-r from-[#F32B81]/10 via-transparent to-[#3ED2D1]/10">
         <div className="container mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
@@ -93,6 +95,7 @@ export default function Footer() {
           </Link>
         </div>
       </div>
+      )}
 
       {/* ── Main footer body ── */}
       <div className="container mx-auto px-6 py-14">

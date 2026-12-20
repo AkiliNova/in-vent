@@ -1,71 +1,68 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { fetchPublicEvents } from "@/lib/api";
-import { Calendar, ArrowRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { fetchPublicEvents, type PublicEvent } from "@/lib/api";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import EventImg from "@/components/EventImg";
+import EventCard from "@/components/EventCard";
 
-const MAX_EVENTS = 8;
+/**
+ * The events themselves, which is what a visitor came for.
+ *
+ * Two deliberate choices. First, upcoming events and past ones are kept apart:
+ * mixing them, as the old grid did, made a quiet week look like a dead site,
+ * because a buyer cannot tell at a glance which of eight cards they can
+ * actually act on. Second, the category chips carry real counts, so a chip
+ * never leads to an empty page.
+ */
 
-interface Event {
-  id: string;
-  title: string;
-  price: number;
-  image: string;
-  link: string;
-  startDate: string;
-  isPast: boolean;
-}
-
-function dateLabel(startDate: string): string {
-  const now  = new Date();
-  const date = new Date(startDate);
-  const diffMs   = date.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays < 0)  return "Recently Past";
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Tomorrow";
-  if (diffDays <= 7)  return `In ${diffDays} days`;
-  if (diffDays <= 30) return `In ${Math.ceil(diffDays / 7)} weeks`;
-  return date.toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" });
-}
+const MAX_UPCOMING = 8;
+const MAX_PAST = 4;
 
 export default function UpcomingEvents() {
-  const [events, setEvents] = useState<Event[]>([]);
+  const [upcoming, setUpcoming] = useState<PublicEvent[]>([]);
+  const [past, setPast] = useState<PublicEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [category, setCategory] = useState("");
 
   useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        // Single query — same index that already existed (orderBy startDate asc)
-        // Fetch enough to find MAX_EVENTS with images after client-side filtering
-        // Upcoming first, then fill with the most recent past events.
-        const [upcoming, past] = await Promise.all([
-          fetchPublicEvents(),
-          fetchPublicEvents({ when: "past", per_page: String(MAX_EVENTS) }),
-        ]);
-        // EventImg falls back to a placeholder, so imageless events still show.
-        setEvents([...upcoming, ...past].slice(0, MAX_EVENTS));
-      } catch (error) {
-        console.error("Error loading upcoming events", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+    let live = true;
 
-    fetchEvents();
+    Promise.all([
+      fetchPublicEvents().catch(() => [] as PublicEvent[]),
+      fetchPublicEvents({ when: "past", per_page: String(MAX_PAST) }).catch(() => [] as PublicEvent[]),
+    ])
+      .then(([next, before]) => {
+        if (!live) return;
+        setUpcoming(next);
+        setPast(before.slice(0, MAX_PAST));
+      })
+      .finally(() => live && setLoading(false));
+
+    return () => { live = false; };
   }, []);
+
+  /** Only categories that have something in them, largest first. */
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of upcoming) {
+      if (e.eventType) counts.set(e.eventType, (counts.get(e.eventType) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [upcoming]);
+
+  const shown = useMemo(
+    () => (category ? upcoming.filter((e) => e.eventType === category) : upcoming).slice(0, MAX_UPCOMING),
+    [upcoming, category],
+  );
 
   if (loading) {
     return (
-      <section className="py-16">
+      <section className="bg-[#07071a] py-20">
         <div className="container mx-auto px-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-80 rounded-2xl bg-secondary animate-pulse" />
+              <div key={i} className="h-72 animate-pulse rounded-2xl bg-white/5" />
             ))}
           </div>
         </div>
@@ -73,86 +70,88 @@ export default function UpcomingEvents() {
     );
   }
 
-  if (!events.length) return null;
-
-  const upcomingCount = events.filter(e => !e.isPast).length;
+  if (!upcoming.length && !past.length) return null;
 
   return (
-    <section className="py-20 relative">
+    <section className="bg-[#07071a] py-20" aria-labelledby="events-heading">
       <div className="container mx-auto px-6">
-        <div className="flex items-end justify-between mb-10">
-          <div>
-            <span className="text-primary font-medium text-sm uppercase tracking-wider">
-              {upcomingCount > 0 ? `${upcomingCount} upcoming` : "Recently featured"}
-            </span>
-            <h2 className="text-3xl md:text-4xl font-display font-bold text-foreground mt-2">
-              {upcomingCount > 0 ? "Upcoming Events" : "Latest Events"}
+        {upcoming.length > 0 ? (
+          <>
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <span className="text-sm font-medium uppercase tracking-wider text-[#3ED2D1]">
+                  {upcoming.length} on sale now
+                </span>
+                <h2 id="events-heading" className="mt-2 font-display text-3xl font-bold text-white md:text-4xl">
+                  What's coming up
+                </h2>
+              </div>
+              <Link to="/search-events" className="flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/5">
+                Browse all <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            {categories.length > 1 && (
+              <div className="mb-8 flex flex-wrap gap-2">
+                <button
+                  onClick={() => setCategory("")}
+                  aria-pressed={category === ""}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    category === "" ? "bg-white text-[#07071a]" : "border border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+                  }`}
+                >
+                  All {upcoming.length}
+                </button>
+                {categories.map(([name, n]) => (
+                  <button
+                    key={name}
+                    onClick={() => setCategory(name)}
+                    aria-pressed={category === name}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                      category === name ? "bg-white text-[#07071a]" : "border border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+                    }`}
+                  >
+                    {name} {n}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+              {shown.map((e, i) => (
+                <EventCard key={e.id} event={e} priority={i < 4} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="mb-8">
+            <span className="text-sm font-medium uppercase tracking-wider text-white/40">Recently on Tikooh</span>
+            <h2 id="events-heading" className="mt-2 font-display text-3xl font-bold text-white md:text-4xl">
+              Nothing on sale right now
             </h2>
+            <p className="mt-3 max-w-xl text-white/55">
+              New events go up through the week. Here's what has just been through Tikooh — and if you're
+              running the next one, <Link to="/onboarding" className="font-medium text-[#3ED2D1] hover:underline">list it in about five minutes</Link>.
+            </p>
           </div>
-          <Button variant="heroOutline" size="sm" asChild>
-            <Link to="/search-events" className="flex items-center gap-2">
-              View All <ArrowRight className="w-4 h-4" />
-            </Link>
-          </Button>
-        </div>
+        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {events.map(event => (
-            <Link
-              key={event.id}
-              to={event.link}
-              className="group relative block rounded-2xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 h-80 focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              {/* Background Image */}
-              <EventImg
-                src={event.image}
-                alt={event.title}
-                title={event.title}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                placeholderClassName="absolute inset-0 w-full h-full"
-              />
+        {/* Past events read as a track record, clearly marked so nobody tries
+            to buy a ticket to something that has finished. */}
+        {past.length > 0 && upcoming.length > 0 && (
+          <div className="mt-16 border-t border-white/10 pt-10">
+            <h3 className="mb-6 font-display text-xl font-bold text-white/80">Recently on Tikooh</h3>
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+              {past.map((e) => <EventCard key={e.id} event={e} />)}
+            </div>
+          </div>
+        )}
 
-              {/* Gradient Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-80 group-hover:opacity-90 transition-opacity duration-300" />
-
-              {/* Top badges */}
-              <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-                {/* Date label */}
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                  event.isPast
-                    ? "bg-white/20 text-white/80"
-                    : dateLabel(event.startDate) === "Today" || dateLabel(event.startDate) === "Tomorrow"
-                      ? "bg-primary text-white"
-                      : "bg-black/50 text-white/90"
-                }`}>
-                  {dateLabel(event.startDate)}
-                </span>
-                {/* Price badge */}
-                <span className="bg-[#F32B81] text-white text-xs font-bold px-2.5 py-1 rounded-full">
-                  {event.price > 0 ? `KES ${event.price.toLocaleString()}` : "Free"}
-                </span>
-              </div>
-
-              {/* Content */}
-              <div className="absolute bottom-0 left-0 right-0 p-5 flex flex-col gap-1">
-                {event.startDate && (
-                  <span className="flex items-center gap-1 text-white/60 text-xs">
-                    <Calendar className="w-3 h-3" />
-                    {new Date(event.startDate).toLocaleDateString("en-KE", {
-                      day: "numeric", month: "short", year: "numeric",
-                    })}
-                  </span>
-                )}
-                <h3 className="text-lg font-bold text-white leading-tight line-clamp-2">
-                  {event.title}
-                </h3>
-                <span className="text-primary text-xs font-semibold mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  View details →
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
+        {past.length > 0 && upcoming.length === 0 && (
+          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+            {past.map((e, i) => <EventCard key={e.id} event={e} priority={i < 4} />)}
+          </div>
+        )}
       </div>
     </section>
   );

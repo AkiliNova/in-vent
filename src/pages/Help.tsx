@@ -89,7 +89,7 @@ const categories = [
       },
       {
         q: 'What is the platform fee?',
-        a: '10% of each ticket sold online, taken before the money reaches your wallet. Buyers pay the price you set. Free events, cash at the gate and complimentary tickets are never charged. No monthly or setup fees.',
+        a: '10% of every ticket sold through Tikooh, online or at the gate. Buyers pay the price you set, with no booking fee at checkout. On an online sale the fee is taken before the money reaches your wallet; on cash you took at the door it comes off your wallet balance, since the cash is already in your hand. Free events and complimentary tickets are never charged. No monthly or setup fees.',
       },
       {
         q: 'Can I create discount codes?',

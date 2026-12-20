@@ -99,9 +99,9 @@ const PricingSection = () => {
             <div className="h-full rounded-[27px] bg-[#0b0b22] p-8 md:p-10">
               <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
                 <span className="font-display text-7xl font-bold leading-none text-white">{FEE}%</span>
-                <span className="pb-2 text-muted-foreground">of each ticket sold online</span>
+                <span className="pb-2 text-muted-foreground">of each ticket sold</span>
               </div>
-              <p className="mt-3 text-sm text-[#3ED2D1]">Free events, gate cash and comps: <strong>KES 0</strong></p>
+              <p className="mt-3 text-sm text-[#3ED2D1]">Free events and complimentary tickets: <strong>KES 0</strong></p>
 
               <ul className="mt-8 grid gap-3 sm:grid-cols-2">
                 {included.map((f) => (

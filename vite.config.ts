@@ -13,6 +13,21 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "0.0.0.0",
     port: 8080,
+    // Opt-in only: set TIKOOH_PROXY_API to an API base to develop against it
+    // same-origin. The live API allows one browser origin, so without this a
+    // dev page gets CORS-blocked and every list silently renders empty.
+    // Dev server only — it has no effect on a build.
+    ...(process.env.TIKOOH_PROXY_API
+      ? {
+          proxy: {
+            "/api": {
+              target: process.env.TIKOOH_PROXY_API,
+              changeOrigin: true,
+              secure: false,
+            },
+          },
+        }
+      : {}),
   },
   plugins: [
     react(),

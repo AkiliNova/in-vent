@@ -108,7 +108,19 @@ export async function fetchPublicEvents(params: Record<string, string> = {}) {
     for (let p = 2; p <= Math.min(first.last_page ?? 1, 30); p++) rows.push(...(await get(p)).data);
   }
   return rows.map((e) => {
-    const prices = (e.ticket_tiers || []).filter((t) => t.is_active).map((t) => Number(t.price));
+    const live = (e.ticket_tiers || []).filter((t) => t.is_active && !t.is_hidden);
+    const prices = live.map((t) => Number(t.price));
+
+    // How many seats are genuinely left, for the card to say so. A tier with no
+    // capacity is unlimited, so one of those means the event cannot run short
+    // and no scarcity is claimed. Reserved seats are held, not sold, but they
+    // are not on sale either, so they count against what is left.
+    const capped = live.filter((t) => t.capacity != null && t.capacity > 0);
+    const unlimited = live.length > 0 && capped.length < live.length;
+    const capacity = capped.reduce((n, t) => n + Number(t.capacity), 0);
+    const taken = capped.reduce((n, t) => n + Number(t.sold || 0) + Number(t.reserved || 0), 0);
+    const remaining = unlimited || !capped.length ? null : Math.max(0, capacity - taken);
+
     return {
       id: e.uuid,
       title: e.title,
@@ -116,14 +128,25 @@ export async function fetchPublicEvents(params: Record<string, string> = {}) {
       image: e.cover_url || "",
       images: e.cover_url ? [e.cover_url] : [],
       startDate: e.start_date,
+      endDate: e.end_date || "",
+      venue: e.location_name || "",
       location: [e.location_name, e.city].filter(Boolean).join(", "),
       city: e.city || "",
       eventType: e.event_type || "",
+      host: e.host || "",
       link: `/e/${e.uuid}`,
       isPast: new Date(e.start_date) < new Date(),
+      isFree: prices.length > 0 && Math.min(...prices) === 0,
+      /** null when nothing caps the event, so "left" is never invented. */
+      remaining,
+      capacity: unlimited || !capped.length ? null : capacity,
+      isSoldOut: remaining === 0,
     };
   });
 }
+
+/** What a public event card is given. */
+export type PublicEvent = Awaited<ReturnType<typeof fetchPublicEvents>>[number];
 
 // ── Shapes returned by the API ──────────────────────────────────────────────
 

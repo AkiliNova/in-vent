@@ -9,9 +9,11 @@ interface Props {
   className?: string;
   placeholderClassName?: string;
   title?: string;
+  /** Lazy in a grid; eager for the one above the fold. */
+  loading?: "eager" | "lazy";
 }
 
-export default function EventImg({ src, alt, className = '', placeholderClassName, title }: Props) {
+export default function EventImg({ src, alt, className = "", placeholderClassName, title, loading }: Props) {
   const [imgSrc, setImgSrc] = useState(src || PLACEHOLDER);
   const [triedPlaceholder, setTriedPlaceholder] = useState(!src);
 
@@ -33,6 +35,7 @@ export default function EventImg({ src, alt, className = '', placeholderClassNam
       src={imgSrc}
       alt={alt || title || 'Event'}
       className={triedPlaceholder && placeholderClassName ? placeholderClassName : className}
+      loading={loading}
       onError={handleError}
     />
   );
