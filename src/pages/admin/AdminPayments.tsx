@@ -4,6 +4,7 @@ import {
   Loader2, Search, CheckCircle2, XCircle, Clock, Copy, Smartphone, CreditCard, Receipt, RotateCcw,
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
@@ -73,6 +74,17 @@ interface Totals {
   failed_count: number;
 }
 
+/** An event the admin can narrow this page down to. */
+interface EventOption {
+  event_id: number;
+  uuid: string;
+  title: string;
+  organiser: string | null;
+  start_date: string | null;
+  orders_count: number;
+  gross: number;
+}
+
 const when = (d: string | null) =>
   d ? new Date(d).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—";
 
@@ -124,6 +136,16 @@ export default function AdminPayments() {
   const [open, setOpen] = useState<Detail | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const [raw, setRaw] = useState<number | null>(null);
+  const [eventId, setEventId] = useState("");
+  const [events, setEvents] = useState<EventOption[]>([]);
+
+  // Only events that have taken money, so the picker is a list of things
+  // worth looking at rather than the whole calendar.
+  useEffect(() => {
+    api.get<{ events: EventOption[] }>("admin/payments/events")
+      .then((r) => setEvents(r.events))
+      .catch(() => setEvents([]));
+  }, []);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -131,6 +153,7 @@ export default function AdminPayments() {
       if (q.trim()) qs.set("q", q.trim());
       if (from) qs.set("from", from);
       if (to) qs.set("to", to);
+      if (eventId) qs.set("event_id", eventId);
 
       api.get<{ orders: Page<Row>; totals: Totals }>(`admin/payments?${qs.toString()}`)
         .then((r) => { setPage(r.orders); setTotals(r.totals); })
@@ -138,7 +161,7 @@ export default function AdminPayments() {
     }, 250);
 
     return () => window.clearTimeout(t);
-  }, [n, q, status, provider, from, to]);
+  }, [n, q, status, provider, from, to, eventId]);
 
   const show = async (r: Row) => {
     setOpening(r.reference);
@@ -186,7 +209,34 @@ export default function AdminPayments() {
             </div>
           )}
 
-          <ConversionPanel />
+          {/* Everything below follows the event chosen here, the panel included. */}
+          {events.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="ev" className="text-sm text-muted-foreground shrink-0">Event</label>
+              <select
+                id="ev"
+                className="h-10 flex-1 min-w-[260px] rounded-md border border-input bg-background px-3 text-sm"
+                value={eventId}
+                onChange={(e) => { setEventId(e.target.value); setN(1); }}
+              >
+                <option value="">Every event</option>
+                {events.map((e) => (
+                  <option key={e.event_id} value={String(e.event_id)}>
+                    {e.title}
+                    {e.organiser ? ` — ${e.organiser}` : ""}
+                    {` · ${kes(e.gross)}`}
+                  </option>
+                ))}
+              </select>
+              {eventId && (
+                <Button size="sm" variant="outline" onClick={() => { setEventId(""); setN(1); }}>
+                  Clear
+                </Button>
+              )}
+            </div>
+          )}
+
+          <ConversionPanel eventId={eventId || undefined} />
 
           <div className="flex flex-wrap gap-2">
             <div className="relative flex-1 min-w-[240px]">

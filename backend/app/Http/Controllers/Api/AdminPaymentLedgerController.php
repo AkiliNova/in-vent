@@ -217,6 +217,39 @@ class AdminPaymentLedgerController extends Controller
     }
 
     /** Headline figures for whatever the filters currently select. */
+    /**
+     * Events to switch between on this page.
+     *
+     * Only events that have taken money: a payments screen listing events with
+     * no payments would be mostly noise, and the admin is here to follow money
+     * rather than to browse the calendar.
+     */
+    public function events(): JsonResponse
+    {
+        return TenantContext::withoutScoping(function () {
+            $events = Order::query()
+                ->join('events', 'events.id', '=', 'orders.event_id')
+                ->leftJoin('tenants', 'tenants.id', '=', 'orders.tenant_id')
+                ->selectRaw('orders.event_id, events.uuid, events.title, events.start_date, tenants.organization_name as organiser,
+                    COUNT(*) as orders_count,
+                    SUM(CASE WHEN orders.status = ? THEN orders.total ELSE 0 END) as gross', ['paid'])
+                ->groupBy('orders.event_id', 'events.uuid', 'events.title', 'events.start_date', 'tenants.organization_name')
+                ->orderByDesc('events.start_date')
+                ->limit(200)
+                ->get();
+
+            return response()->json(['events' => $events->map(fn ($e) => [
+                'event_id' => (int) $e->event_id,
+                'uuid' => $e->uuid,
+                'title' => $e->title,
+                'organiser' => $e->organiser,
+                'start_date' => $e->start_date,
+                'orders_count' => (int) $e->orders_count,
+                'gross' => (float) $e->gross,
+            ])]);
+        });
+    }
+
     protected function totals(array $data): array
     {
         $scope = function () use ($data) {

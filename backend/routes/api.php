@@ -403,6 +403,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('organiser-feedback', [OrganiserFeedbackController::class, 'index']);
         // Where checkouts are being lost, and why.
         Route::get('payments/conversion', [AdminPaymentLedgerController::class, 'conversion']);
+        // Literal, so it must stay above payments/{reference}.
+        Route::get('payments/events', [AdminPaymentLedgerController::class, 'events']);
         Route::get('payments/unmatched', [WalletController::class, 'unmatchedC2b']);
         Route::get('payments/{reference}', [AdminPaymentLedgerController::class, 'show']);
         Route::get('payouts/pending', [WalletController::class, 'pendingPayouts']);

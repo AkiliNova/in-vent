@@ -329,4 +329,65 @@ class AdminPaymentLedgerTest extends TestCase
 
         Http::assertNothingSent();
     }
+
+    // ── Switching the page to one event ─────────────────────────────────────
+
+    public function test_the_event_picker_offers_only_events_that_took_money(): void
+    {
+        [, $acmeEvent, $acmeTier] = $this->seedOrganiser('Acme');
+        $this->seedOrganiser('Quiet');
+
+        $order = $this->order($acmeEvent, $acmeTier);
+        TenantContext::withoutScoping(fn () => app(OrderService::class)->markPaid($order, 'kopokopo', ['receipt' => 'ABC123']));
+
+        $this->asAdmin();
+
+        $body = $this->getJson('/api/admin/payments/events')->assertOk()->json('events');
+
+        // Quiet Fest sold nothing, so it is not in the list.
+        $this->assertCount(1, $body);
+        $this->assertSame('Acme Fest', $body[0]['title']);
+        $this->assertSame('Acme', $body[0]['organiser']);
+        $this->assertEquals(1000, $body[0]['gross']);
+    }
+
+    public function test_switching_to_an_event_narrows_the_rows_and_the_totals(): void
+    {
+        config(['tikooh.platform_fee_percent' => 10]);
+
+        [, $acmeEvent, $acmeTier] = $this->seedOrganiser('Acme');
+        [, $globexEvent, $globexTier] = $this->seedOrganiser('Globex', 500);
+
+        $mine = $this->order($acmeEvent, $acmeTier);
+        $theirs = $this->order($globexEvent, $globexTier);
+        TenantContext::withoutScoping(function () use ($mine, $theirs) {
+            app(OrderService::class)->markPaid($mine, 'kopokopo', ['receipt' => 'MINE1']);
+            app(OrderService::class)->markPaid($theirs, 'kopokopo', ['receipt' => 'THEIRS1']);
+        });
+
+        $this->asAdmin();
+
+        // Everything: both sales.
+        $this->getJson('/api/admin/payments')->assertOk()->assertJsonPath('orders.total', 2);
+
+        // Narrowed: one sale, and the money follows the filter rather than
+        // staying on the all-events figure.
+        $this->getJson("/api/admin/payments?event_id={$acmeEvent->id}")
+            ->assertOk()
+            ->assertJsonPath('orders.total', 1)
+            ->assertJsonPath('orders.data.0.receipt', 'MINE1')
+            ->assertJsonPath('totals.collected', 1000)
+            ->assertJsonMissing(['receipt' => 'THEIRS1']);
+    }
+
+    public function test_the_event_picker_is_not_for_organisers(): void
+    {
+        [$tenant] = $this->seedOrganiser('Acme');
+
+        Sanctum::actingAs(TenantContext::withoutScoping(fn () => User::create([
+            'tenant_id' => $tenant->id, 'name' => 'Org', 'email' => 'o@acme.com', 'password' => 'password123', 'role' => 'organizer',
+        ])));
+
+        $this->getJson('/api/admin/payments/events')->assertForbidden();
+    }
 }

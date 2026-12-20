@@ -162,8 +162,10 @@ export default function AdminDashboard() {
                 <Tile label="Tikooh revenue (fees)" value={kes(m.fees)} icon={Receipt}
                   sub={<>
                     <Delta now={m.fees} prev={m.fees_prev} />
+                    {/* The KSh figures spelled out: what it was charged on, and
+                        what Tikooh has earned since it started. */}
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      {m.gmv_cash > 0 ? "charged on the online sales only" : `${kes(m.fee_all_time)} all time`}
+                      {m.gmv_cash > 0 ? `on ${kes(m.gmv_online)} collected · ` : ""}{kes(m.fee_all_time)} all time
                     </div>
                   </>} />
                 <Tile label="Paid orders" value={m.orders.toLocaleString()} icon={Ticket}

@@ -39,7 +39,7 @@ const DAYS = [7, 30, 90];
  * that asked to arrive and didn't, which is the number you can still do
  * something about.
  */
-export default function ConversionPanel() {
+export default function ConversionPanel({ eventId }: { eventId?: string }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Conversion | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,14 +50,16 @@ export default function ConversionPanel() {
 
   useEffect(() => {
     setLoading(true);
-    api.get<Conversion>(`admin/payments/conversion?days=${days}`)
+    const qs = new URLSearchParams({ days: String(days) });
+    if (eventId) qs.set("event_id", eventId);
+    api.get<Conversion>(`admin/payments/conversion?${qs}`)
       .then((d) => { setData(d); setAbsent(false); })
       .catch((e) => {
         if (isMissingEndpoint(e)) { setAbsent(true); return; }
         toast({ title: "Couldn't load conversion", description: errorMessage(e), variant: "destructive" });
       })
       .finally(() => setLoading(false));
-  }, [days]);
+  }, [days, eventId]);
 
   if (absent) return null;
 
