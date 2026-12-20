@@ -32,7 +32,8 @@ interface Ev {
 interface Detail {
   organiser: Organiser;
   kpis: {
-    gmv: number; orders: number; gmv_30d: number; fees_earned: number; tickets_sold: number; attendees: number;
+    gmv: number; orders: number; gmv_30d: number; gmv_online: number; gmv_cash: number; cash_orders: number;
+    fees_earned: number; tickets_sold: number; attendees: number;
     check_in_rate: number | null; events: number; live_events: number; wallet_balance: number; withdrawn: number;
     pending_payouts: number; contacts: number; last_sale_at: string | null;
   };
@@ -157,8 +158,18 @@ export default function AdminOrganiserDetail() {
   const o = d.organiser;
   const k = d.kpis;
   const tiles = [
-    { label: "Ticket sales (all time)", value: kes(k.gmv), sub: `${k.orders.toLocaleString()} paid orders · ${kes(k.gmv_30d)} last 30 days`, icon: TrendingUp },
-    { label: "Tikooh fees earned", value: kes(k.fees_earned), sub: `${o.effective_fee_percent}% ${o.platform_fee_percent !== null ? "(custom deal)" : "(platform default)"}`, icon: Percent },
+    { label: "Ticket sales (all time)", value: kes(k.gmv),
+      // Cash taken at the gate never came through Tikooh; saying so here is
+      // what stops the fee below looking like the wrong percentage.
+      sub: k.gmv_cash > 0
+        ? `${kes(k.gmv_online)} online + ${kes(k.gmv_cash)} cash at the door (${k.cash_orders} orders)`
+        : `${k.orders.toLocaleString()} paid orders · ${kes(k.gmv_30d)} last 30 days`,
+      icon: TrendingUp },
+    { label: "Tikooh fees earned", value: kes(k.fees_earned),
+      sub: k.gmv_cash > 0
+        ? `${o.effective_fee_percent}% of the ${kes(k.gmv_online)} collected online`
+        : `${o.effective_fee_percent}% ${o.platform_fee_percent !== null ? "(custom deal)" : "(platform default)"}`,
+      icon: Percent },
     { label: "Tickets sold", value: k.tickets_sold.toLocaleString(), sub: `${k.attendees.toLocaleString()} attendees · ${k.check_in_rate !== null ? `${k.check_in_rate}% checked in` : "no check-ins"}`, icon: Ticket },
     { label: "Events", value: k.events.toLocaleString(), sub: `${k.live_events} on sale now · ${k.contacts.toLocaleString()} imported contacts`, icon: CalendarDays },
     { label: "Wallet balance", value: kes(k.wallet_balance), sub: `${kes(k.withdrawn)} withdrawn${k.pending_payouts > 0 ? ` · ${kes(k.pending_payouts)} pending` : ""}`, icon: Wallet },

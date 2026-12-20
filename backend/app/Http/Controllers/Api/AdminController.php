@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\WalletEntry;
 use App\Services\Payments\MpesaGateway;
 use App\Services\Sms\AdvantaSmsClient;
+use App\Services\TeamService;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,14 @@ class AdminController extends Controller
 
             $gmv = (float) $inRange($paid(), $from)->sum('total');
             $gmvPrev = (float) $inRange($paid(), $prevFrom, $from)->sum('total');
+
+            // Cash taken at a gate never passed through Tikooh and earns no
+            // fee. It still sold a ticket, so it belongs in the total — but
+            // shown apart from it, or the headline reads as money we handled.
+            $cashProviders = ['cash', 'manual'];
+            $gmvCash = (float) $inRange($paid()->whereIn('provider', $cashProviders), $from)->sum('total');
+            $cashOrders = $inRange($paid()->whereIn('provider', $cashProviders), $from)->count();
+            $gmvOnline = (float) $inRange($paid()->whereNotIn('provider', [...$cashProviders, 'free'])->where('total', '>', 0), $from)->sum('total');
             $fees = -(float) WalletEntry::where('type', WalletEntry::PLATFORM_FEE)->where('created_at', '>=', $from)->sum('amount');
             $feesPrev = -(float) WalletEntry::where('type', WalletEntry::PLATFORM_FEE)->whereBetween('created_at', [$prevFrom, $from])->sum('amount');
             $orders = $inRange($paid(), $from)->count();
@@ -50,6 +59,10 @@ class AdminController extends Controller
                 'money' => [
                     'gmv' => $gmv,
                     'gmv_prev' => $gmvPrev,
+                    // The same total, split by who ended up holding the money.
+                    'gmv_online' => round($gmvOnline, 2),
+                    'gmv_cash' => round($gmvCash, 2),
+                    'cash_orders' => $cashOrders,
                     'fees' => round($fees, 2),
                     'fees_prev' => round($feesPrev, 2),
                     'orders' => $orders,
@@ -207,6 +220,11 @@ class AdminController extends Controller
                     'gmv' => (float) $paid()->sum('total'),
                     'orders' => $paid()->count(),
                     'gmv_30d' => (float) $paid()->where('paid_at', '>=', now()->subDays(30))->sum('total'),
+                    // Split, because a fee charged on the online part only reads
+                    // as the wrong percentage against the combined total.
+                    'gmv_online' => (float) $paid()->whereNotIn('provider', ['cash', 'manual', 'free'])->where('total', '>', 0)->sum('total'),
+                    'gmv_cash' => (float) $paid()->whereIn('provider', ['cash', 'manual'])->sum('total'),
+                    'cash_orders' => $paid()->whereIn('provider', ['cash', 'manual'])->count(),
                     'fees_earned' => -(float) ($wallet[WalletEntry::PLATFORM_FEE] ?? 0),
                     'tickets_sold' => (int) $events->sum('tickets_sold'),
                     'attendees' => $attendees,
@@ -237,7 +255,7 @@ class AdminController extends Controller
                     ->get(['uuid', 'name', 'channel', 'status', 'recipient_count', 'sent_count', 'failed_count', 'completed_at', 'created_at']),
                 'messages' => DB::table('message_logs')->where('tenant_id', $t->id)->latest('id')->limit(25)
                     ->get(['id', 'channel', 'type', 'to', 'subject', 'status', 'error', 'created_at']),
-                'team' => \App\Services\TeamService::list($t->id),
+                'team' => TeamService::list($t->id),
                 'activity' => ActivityLog::where('tenant_id', $t->id)->with('user:id,name')->latest('id')->limit(40)
                     ->get(['id', 'user_id', 'action', 'description', 'subject_type', 'subject_id', 'created_at']),
             ]);

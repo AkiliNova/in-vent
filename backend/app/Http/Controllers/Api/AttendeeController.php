@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Attendee;
 use App\Models\Event;
 use App\Models\RegistrationField;
+use App\Support\PhoneSearch;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,8 @@ class AttendeeController extends Controller
                     ->orWhere('last_name', 'like', "%{$s}%")
                     ->orWhere('email', 'like', "%{$s}%")
                     ->orWhere('company', 'like', "%{$s}%")
+                    // 0712…, +254712… and bare 712… are all the same person.
+                    ->orWhere('phone', 'like', '%'.(PhoneSearch::needle($s) ?? $s).'%')
             ))
             ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s))
             ->when($request->string('category')->toString(), fn ($q, $c) => $q->where('category', $c))

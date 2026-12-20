@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  CalendarDays, MapPin, Minus, Plus, Loader2, Smartphone, CheckCircle2, Hash, AlertCircle,
+  CalendarDays, MapPin, Minus, Plus, Loader2, Smartphone, CheckCircle2, Hash,
   Share2, Link2, CalendarPlus, Tag, Timer, MessageCircle,
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { api, errorMessage, kes, EventItem, TicketTier } from "@/lib/api";
+import RetryNotice from "@/components/checkout/RetryNotice";
+import { OrderStatus } from "@/components/checkout/payment";
 import { downloadIcs, eventUrl, googleCalendarUrl, shareText, startsIn, whatsappUrl, where, xUrl } from "@/lib/share";
 
 interface Order {
@@ -25,10 +27,6 @@ interface Order {
   status: string;
 }
 
-interface OrderStatus {
-  status: "pending" | "paid" | "failed" | "expired" | "cancelled" | "refunded";
-  tickets: { code: string; holder_name: string | null; status: string }[];
-}
 
 const remaining = (t: TicketTier) => Math.max(0, t.capacity - t.sold - (t.reserved || 0));
 
@@ -165,6 +163,45 @@ export default function PublicEvent() {
     }
   };
 
+  /**
+   * Sends the prompt again on the same order. The seats are still held and the
+   * buyer's details are still here, so a mistyped PIN costs one tap, not the
+   * whole basket.
+   */
+  const retry = async () => {
+    if (!order) return;
+    setBusy(true);
+    setError(null);
+    // Clear the stale failure straight away so the notice does not linger
+    // while the new prompt is on its way.
+    setStatus((s) => (s ? { ...s, failure: null } : s));
+    try {
+      await sendStk(order, buyer.phone);
+      startPolling(order.reference);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Rebuilds the same basket once the hold has run out. */
+  const rebuild = async () => {
+    if (!order) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const fresh = await api.post<Order>(`public/orders/${order.reference}/rebuild`, {});
+      setOrder(fresh);
+      setStatus(null);
+      await sendStk(fresh, buyer.phone);
+      startPolling(fresh.reference);
+    } catch (err) {
+      // Usually the tier sold out while they were away — say so, don't retry.
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loadError) {
     return (
       <div className="min-h-screen bg-background"><Navigation />
@@ -260,14 +297,17 @@ export default function PublicEvent() {
                 <div className="space-y-4">
                   <h2 className="font-semibold text-foreground">Pay {kes(order.total)}</h2>
 
-                  {status && status.status !== "pending" ? (
-                    <div className="flex gap-2 text-sm text-destructive"><AlertCircle className="w-4 h-4 mt-0.5" />
-                      Payment {status.status}. <button className="underline" onClick={() => { setOrder(null); setStatus(null); }}>Start again</button>
-                    </div>
+                  {status && (status.failure || status.status !== "pending") ? (
+                    <RetryNotice status={status} onRetry={retry} onRebuild={rebuild} busy={busy} />
                   ) : (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Loader2 className="w-4 h-4 animate-spin" /> Waiting for payment…
                     </div>
+                  )}
+                  {status && !status.can_retry && !status.can_rebuild && (
+                    <button className="text-sm text-primary underline" onClick={() => { setOrder(null); setStatus(null); }}>
+                      Start again
+                    </button>
                   )}
 
                   {order.stk_provider && (

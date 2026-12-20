@@ -17,4 +17,18 @@ return [
 
     // Shown to buyers who pay the paybill directly rather than via STK push.
     'paybill' => env('TIKOOH_PAYBILL', env('MPESA_SHORTCODE')),
+
+    // ---- Checkout ----
+    // A buyer may re-send the M-Pesa prompt this many times on one order.
+    // Most failures are a mistyped PIN or an ignored prompt, so the second
+    // attempt converts nearly as well as the first.
+    'max_payment_attempts' => (int) env('TIKOOH_MAX_PAYMENT_ATTEMPTS', 4),
+
+    // How long reserved seats are held for an unpaid order.
+    'hold_minutes' => (int) env('TIKOOH_HOLD_MINUTES', 20),
+
+    // Wait this long after a failed attempt before texting the buyer a link
+    // back to their order. Long enough that they have truly stopped, short
+    // enough that the event is still on their mind.
+    'recovery_after_minutes' => (int) env('TIKOOH_RECOVERY_AFTER_MINUTES', 12),
 ];

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 class Event extends Model
 {
@@ -55,7 +56,7 @@ class Event extends Model
         }
 
         // Imported events still point at their old absolute URLs.
-        return str_starts_with($path, 'http') ? $path : \Illuminate\Support\Facades\Storage::disk('public')->url($path);
+        return str_starts_with($path, 'http') ? $path : Storage::disk('public')->url($path);
     }
 
     // ── Relationships ───────────────────────────────────────────────────────
@@ -138,6 +139,12 @@ class Event extends Model
     public function checkIns(): HasMany
     {
         return $this->hasMany(CheckIn::class);
+    }
+
+    /** The organiser's verdict on Tikooh after this event — at most one row. */
+    public function organiserFeedback(): HasMany
+    {
+        return $this->hasMany(OrganiserFeedback::class);
     }
 
     public function checkInPoints(): HasMany

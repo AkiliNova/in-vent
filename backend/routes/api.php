@@ -2,19 +2,19 @@
 
 use App\Http\Controllers\Api\AccommodationController;
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AdminPaymentController;
+use App\Http\Controllers\Api\AdminPaymentLedgerController;
+use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\AgendaController;
 use App\Http\Controllers\Api\AttendeeController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BadgeController;
 use App\Http\Controllers\Api\BlogController;
-use App\Http\Controllers\Api\AdminPaymentController;
-use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\CampaignController;
-use App\Http\Controllers\Api\ContactController;
-use App\Http\Controllers\Api\MessageLogController;
 use App\Http\Controllers\Api\ChatbotController;
 use App\Http\Controllers\Api\CheckInController;
 use App\Http\Controllers\Api\CheckoutController;
+use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DarajaCallbackController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EngagementController;
@@ -24,9 +24,15 @@ use App\Http\Controllers\Api\ExhibitorController;
 use App\Http\Controllers\Api\FeedbackController;
 use App\Http\Controllers\Api\FloorPlanController;
 use App\Http\Controllers\Api\MerchantController;
+use App\Http\Controllers\Api\MessageLogController;
 use App\Http\Controllers\Api\NetworkingController;
+use App\Http\Controllers\Api\OrganiserFeedbackController;
+use App\Http\Controllers\Api\OrganiserSalesController;
 use App\Http\Controllers\Api\PaymentWebhookController;
+use App\Http\Controllers\Api\PhoneCaptureController;
 use App\Http\Controllers\Api\RegistrationController;
+use App\Http\Controllers\Api\ShareController;
+use App\Http\Controllers\Api\SmsDeliveryController;
 use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\TelegramWebhookController;
 use App\Http\Controllers\Api\VenueController;
@@ -51,8 +57,8 @@ Route::prefix('public')->group(function () {
     Route::get('events', [EventController::class, 'publicIndex']);
     Route::get('events/{uuid}', [EventController::class, 'publicShow']);
     // Link previews (WhatsApp, Facebook, X…): served to crawlers via tikooh.com's edge middleware.
-    Route::get('events/{uuid}/share', [\App\Http\Controllers\Api\ShareController::class, 'page']);
-    Route::get('events/{uuid}/share.jpg', [\App\Http\Controllers\Api\ShareController::class, 'image']);
+    Route::get('events/{uuid}/share', [ShareController::class, 'page']);
+    Route::get('events/{uuid}/share.jpg', [ShareController::class, 'image']);
 
     // Registration and checkout
     Route::post('events/{uuid}/register', [AttendeeController::class, 'register'])->middleware('throttle:10,1');
@@ -62,6 +68,8 @@ Route::prefix('public')->group(function () {
     Route::post('orders/{reference}/pay/pesapal', [CheckoutController::class, 'payWithPesapal'])->middleware('throttle:10,1');
     Route::post('orders/{reference}/pay/mpesa', [CheckoutController::class, 'payWithMpesa'])->middleware('throttle:10,1');
     Route::post('orders/{reference}/pay/kopokopo', [CheckoutController::class, 'payWithKopokopo'])->middleware('throttle:10,1');
+    // Same basket, new hold, after the old one ran out.
+    Route::post('orders/{reference}/rebuild', [CheckoutController::class, 'rebuild'])->middleware('throttle:10,1');
     Route::get('orders/{reference}', [CheckoutController::class, 'status']);
     Route::post('my-tickets', [CheckoutController::class, 'myTickets'])->middleware('throttle:10,1');
 
@@ -101,21 +109,35 @@ Route::post('webhooks/kopokopo', [PaymentWebhookController::class, 'kopokopo'])-
 
 // GET answers provider "is this URL alive?" checks; reports arrive by POST.
 Route::get('webhooks/africastalking/delivery', fn () => response('ok', 200))->middleware('throttle:60,1');
-Route::post('webhooks/africastalking/delivery', \App\Http\Controllers\Api\SmsDeliveryController::class)->name('webhooks.africastalking.delivery')->middleware('throttle:600,1');
+Route::post('webhooks/africastalking/delivery', SmsDeliveryController::class)->name('webhooks.africastalking.delivery')->middleware('throttle:600,1');
 Route::post('webhooks/telegram', TelegramWebhookController::class)->name('webhooks.telegram')->middleware('throttle:60,1');
 
 // Registered with Safaricom, which rejects any URL containing "mpesa" — hence "daraja".
 // Campaign email footer / List-Unsubscribe. Signed per recipient; no login.
 // "Add my phone number" from a campaign email. Signed per recipient; no login.
-Route::get('phone/{recipient}', [\App\Http\Controllers\Api\PhoneCaptureController::class, 'show'])
+Route::get('phone/{recipient}', [PhoneCaptureController::class, 'show'])
     ->middleware(['signed:relative', 'throttle:30,1'])->name('campaign.phone');
-Route::post('phone/{recipient}', [\App\Http\Controllers\Api\PhoneCaptureController::class, 'save'])
+Route::post('phone/{recipient}', [PhoneCaptureController::class, 'save'])
     ->middleware(['signed:relative', 'throttle:10,1']);
 
 Route::get('unsubscribe/{recipient}', [CampaignController::class, 'unsubscribePage'])
     ->middleware(['signed:relative', 'throttle:30,1'])->name('campaign.unsubscribe');
 Route::post('unsubscribe/{recipient}', [CampaignController::class, 'unsubscribeConfirm'])
     ->middleware(['signed:relative', 'throttle:30,1']);
+
+// One-tap score from the post-event email, then the comment box it lands on.
+Route::get('feedback/organiser/{feedback}/{score}', [OrganiserFeedbackController::class, 'store'])
+    ->whereNumber('feedback')->whereNumber('score')
+    ->middleware(['signed:relative', 'throttle:30,1'])->name('organiser.feedback');
+Route::post('feedback/organiser/{feedback}/{score}', [OrganiserFeedbackController::class, 'comment'])
+    ->whereNumber('feedback')->whereNumber('score')
+    ->middleware(['signed:relative', 'throttle:30,1']);
+
+// "Don't email me about unfinished bookings", from the recovery email footer.
+Route::get('offers/unsubscribe/{order}', [CampaignController::class, 'offersUnsubscribePage'])
+    ->whereNumber('order')->middleware(['signed:relative', 'throttle:30,1'])->name('offers.unsubscribe');
+Route::post('offers/unsubscribe/{order}', [CampaignController::class, 'offersUnsubscribeConfirm'])
+    ->whereNumber('order')->middleware(['signed:relative', 'throttle:30,1']);
 
 Route::prefix('webhooks/daraja')->withoutMiddleware(ThrottleRequests::class.':api')->group(function () {
     Route::post('c2b/{token}/validate', [DarajaCallbackController::class, 'c2bValidate'])->name('webhooks.daraja.c2b.validate');
@@ -163,6 +185,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('events', [EventController::class, 'index']);
         Route::get('events/{event}', [EventController::class, 'show']);
+
+        // "This person says they paid" — their own sales, searchable by the
+        // phone number the buyer actually knows. Door staff get it too.
+        Route::get('sales', [OrganiserSalesController::class, 'index']);
+        Route::get('sales/{reference}', [OrganiserSalesController::class, 'show']);
 
         Route::prefix('events/{event}')->middleware('owns.event')->group(function () {
             // Agenda (feature 5)
@@ -346,6 +373,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:super_admin')->prefix('admin')->group(function () {
         Route::get('overview', [DashboardController::class, 'platform']);
         Route::get('messages', [MessageLogController::class, 'index']);
+        // Literal routes first: {message} is number-only, but this reads clearer.
+        Route::get('messages/failed-sms', [MessageLogController::class, 'failedSms']);
+        Route::post('messages/resend-failed-sms', [MessageLogController::class, 'resendFailedSms'])->middleware('throttle:6,1');
         Route::get('messages/{message}', [MessageLogController::class, 'show'])->whereNumber('message');
         Route::get('payouts/{payout}/history', [MessageLogController::class, 'payoutHistory'])->whereNumber('payout');
         Route::get('settings', [AdminSettingsController::class, 'index']);
@@ -367,7 +397,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('team/{user}', [TeamController::class, 'adminUpdate'])->whereNumber('user');
         Route::post('team/{user}/password', [TeamController::class, 'adminPassword'])->whereNumber('user');
         Route::post('team/{user}/invite', [TeamController::class, 'adminInvite'])->whereNumber('user')->middleware('throttle:20,1');
+        // Every payment, every reference — support's tracing screen.
+        Route::get('payments', [AdminPaymentLedgerController::class, 'index']);
+        // What organisers think of Tikooh, asked once after each event.
+        Route::get('organiser-feedback', [OrganiserFeedbackController::class, 'index']);
+        // Where checkouts are being lost, and why.
+        Route::get('payments/conversion', [AdminPaymentLedgerController::class, 'conversion']);
         Route::get('payments/unmatched', [WalletController::class, 'unmatchedC2b']);
+        Route::get('payments/{reference}', [AdminPaymentLedgerController::class, 'show']);
         Route::get('payouts/pending', [WalletController::class, 'pendingPayouts']);
         Route::get('payouts', [WalletController::class, 'adminPayouts']);
         Route::get('payouts/recent', [WalletController::class, 'adminPayoutHistory']);

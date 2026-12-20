@@ -42,8 +42,20 @@ class PaymentWebhookController extends Controller
 
             if ($result['status'] === 'completed' && ! $order->isPaid()) {
                 TenantContext::withoutScoping(fn () => $this->orders->markPaid($order, 'pesapal', $result['raw']));
-            } elseif (in_array($result['status'], ['failed', 'reversed'], true)) {
-                $order->update(['status' => $result['status'] === 'reversed' ? 'refunded' : 'failed']);
+            } elseif ($result['status'] === 'reversed') {
+                // A reversal is final — the money has gone back.
+                TenantContext::withoutScoping(fn () => $this->orders->markFailed(
+                    $order,
+                    'pesapal',
+                    $result['raw'] ?? $result,
+                    'refunded',
+                ));
+            } elseif ($result['status'] === 'failed') {
+                TenantContext::withoutScoping(fn () => $this->orders->recordAttemptFailure(
+                    $order,
+                    'pesapal',
+                    $result['raw'] ?? $result,
+                ));
             }
         } catch (\Throwable $e) {
             report($e);
@@ -120,12 +132,11 @@ class PaymentWebhookController extends Controller
                 'receipt' => $result['receipt'],
                 'amount' => $result['amount'],
                 'phone' => $result['phone'],
+                'till' => $result['till'] ?? null,
                 'raw' => $result['raw'],
             ]));
         } elseif ($result['status'] === 'failed' && $order->status === 'pending') {
-            // Release the held seats first: expire() only acts while pending.
-            $this->orders->expire($order);
-            $order->update(['status' => 'failed']);
+            TenantContext::withoutScoping(fn () => $this->orders->recordAttemptFailure($order, 'kopokopo', $result));
         }
     }
 
@@ -173,8 +184,7 @@ class PaymentWebhookController extends Controller
                     TenantContext::withoutScoping(fn () => $this->orders->markPaid($order, 'mpesa', $parsed));
                 }
             } elseif ($order && $parsed['status'] === 'failed') {
-                $this->orders->expire($order);
-                $order->update(['status' => 'failed']);
+                TenantContext::withoutScoping(fn () => $this->orders->recordAttemptFailure($order, 'mpesa', $parsed));
             }
         } catch (\Throwable $e) {
             report($e);

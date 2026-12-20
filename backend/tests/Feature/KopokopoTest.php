@@ -219,7 +219,7 @@ class KopokopoTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_a_failed_payment_releases_the_held_seats(): void
+    public function test_a_failed_payment_keeps_the_seats_so_the_buyer_can_try_again(): void
     {
         $this->enableKopokopo();
         $order = $this->order();
@@ -234,7 +234,43 @@ class KopokopoTest extends TestCase
 
         $this->postWebhook($this->resultPayload('Failed', $order->reference))->assertOk();
 
-        $this->assertSame('failed', $order->fresh()->status);
+        $fresh = TenantContext::withoutScoping(fn () => $order->fresh());
+
+        // The sale is not over: an ignored prompt is the commonest failure
+        // there is, and the buyer still holds their seats to try again.
+        $this->assertSame('pending', $fresh->status);
+        $this->assertTrue($fresh->isPayable());
+        $this->assertSame(1, $this->tier->fresh()->reserved);
+        $this->assertSame(0, $this->tier->fresh()->sold);
+
+        // The reason is kept, and the dead attempt is no longer pollable.
+        $this->assertNotNull($fresh->last_failure_reason);
+        $this->assertNull($fresh->provider_reference);
+        $this->assertSame('failed', TenantContext::withoutScoping(
+            fn () => $order->payments()->latest('id')->first()->status
+        ));
+    }
+
+    public function test_the_seats_are_released_once_the_attempts_run_out(): void
+    {
+        $this->enableKopokopo();
+        $order = $this->order();
+
+        TenantContext::withoutScoping(fn () => $order->update([
+            'provider' => 'kopokopo',
+            'provider_reference' => self::REQUEST_ID,
+            // One prompt short of the limit, so this failure is the last.
+            'payment_attempts' => (int) config('tikooh.max_payment_attempts'),
+        ]));
+
+        Http::fake([
+            '*/oauth/token' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+            '*/api/v2/incoming_payments/*' => Http::response($this->resultPayload('Failed', $order->reference)),
+        ]);
+
+        $this->postWebhook($this->resultPayload('Failed', $order->reference))->assertOk();
+
+        $this->assertSame('failed', TenantContext::withoutScoping(fn () => $order->fresh()->status));
         $this->assertSame(0, $this->tier->fresh()->reserved);
         $this->assertSame(0, $this->tier->fresh()->sold);
     }

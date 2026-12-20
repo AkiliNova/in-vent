@@ -26,6 +26,9 @@ class Order extends Model
             'metadata' => 'array',
             'paid_at' => 'datetime',
             'expires_at' => 'datetime',
+            'last_failed_at' => 'datetime',
+            'recovery_sent_at' => 'datetime',
+            'payment_attempts' => 'integer',
         ];
     }
 
@@ -88,6 +91,50 @@ class Order extends Model
     public function isPaid(): bool
     {
         return $this->status === 'paid';
+    }
+
+    /** The reserved seats are no longer held. */
+    public function hasExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
+    }
+
+    /** Prompts this buyer may still send before the order is given up on. */
+    public function attemptsLeft(): int
+    {
+        return max(0, (int) config('tikooh.max_payment_attempts') - (int) $this->payment_attempts);
+    }
+
+    /**
+     * Whether another payment can be started on this order.
+     *
+     * A failed M-Pesa prompt is not the end of the sale: the seats are still
+     * held and the buyer's details are still here, so until the hold runs out
+     * or they have used up their attempts, they can simply try again.
+     */
+    public function isPayable(): bool
+    {
+        return $this->status === 'pending'
+            && ! $this->hasExpired()
+            && $this->attemptsLeft() > 0;
+    }
+
+    /** Why this order cannot be paid, for the buyer. */
+    public function unpayableReason(): ?string
+    {
+        return match (true) {
+            $this->isPayable() => null,
+            $this->isPaid() => 'This order is already paid.',
+            $this->status !== 'pending' => 'This order is no longer awaiting payment.',
+            $this->hasExpired() => 'The hold on these tickets ran out.',
+            default => 'You have used up the payment attempts for this order.',
+        };
+    }
+
+    /** The order this one was rebuilt from, once a hold had expired. */
+    public function replaces(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'replaces_order_id');
     }
 
     public function totalQuantity(): int

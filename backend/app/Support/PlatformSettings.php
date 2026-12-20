@@ -117,6 +117,9 @@ class PlatformSettings
                     ['key' => 'tikooh.templates.ticket_signoff', 'label' => 'Ticket email: sign-off', 'type' => 'text', 'default' => 'See you there,'],
                     ['key' => 'tikooh.templates.ticket_sms', 'label' => 'Ticket SMS', 'type' => 'textarea',
                         'default' => 'Tikooh: {count} ticket(s) for {event} confirmed. Show the QR at the gate: {link}'],
+                    ['key' => 'tikooh.templates.recovery_sms', 'label' => 'Unfinished checkout SMS', 'type' => 'textarea',
+                        'default' => 'Tikooh: {first_name}, your {event} tickets are still unpaid. Finish in one tap: {link}',
+                        'help' => 'Sent once to a buyer whose M-Pesa payment failed and who did not try again.'],
                 ],
             ],
         ];

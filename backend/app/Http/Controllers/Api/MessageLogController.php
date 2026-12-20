@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\MessageLog;
 use App\Models\Payout;
 use App\Models\Tenant;
 use App\Models\WalletEntry;
+use App\Services\Sms\ResendFailed;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -81,5 +84,64 @@ class MessageLogController extends Controller
             'payout' => $p->only(['id', 'status', 'net_amount', 'destination_account', 'mpesa_receipt', 'due_at', 'paid_at']) + ['organiser' => $p->tenant?->organization_name],
             'events' => array_map(fn ($e) => ['at' => $e['at']?->copy()->timezone($tz)->toIso8601String()] + $e, $events),
         ]);
+    }
+
+    /**
+     * What failed today and could go out again — read by the admin screen so
+     * the button can say what it will do before anyone presses it.
+     */
+    public function failedSms(Request $request, ResendFailed $resend): JsonResponse
+    {
+        $since = $this->resendWindow($request);
+
+        return response()->json($resend->pending($since) + [
+            'since' => $since->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Sends today's failed SMS again.
+     *
+     * The commonest cause by far is the SMS account running out of credit, and
+     * topping up does nothing for the messages already dropped — ticket
+     * confirmations included. Each failure is resent at most once.
+     */
+    public function resendFailedSms(Request $request, ResendFailed $resend): JsonResponse
+    {
+        $data = $request->validate([
+            // Off by default: a message whose send timed out may already have
+            // arrived, so texting again is the admin's call, not the default.
+            'include_unknown' => ['sometimes', 'boolean'],
+            'days' => ['sometimes', 'integer', 'min:0', 'max:7'],
+        ]);
+
+        $since = $this->resendWindow($request);
+
+        $result = $resend->run($since, autoOnly: ! ($data['include_unknown'] ?? false));
+
+        // A privileged action that texts real people: it leaves a trace.
+        ActivityLog::record(
+            'sms.resend_failed',
+            null,
+            "Resent {$result['sent']} of {$result['candidates']} failed SMS",
+            $result + [
+                'since' => $since->toIso8601String(),
+                'include_unknown' => (bool) ($data['include_unknown'] ?? false),
+            ],
+        );
+
+        return response()->json($result + [
+            'message' => $result['sent'] === 0 && $result['candidates'] === 0
+                ? 'Nothing was waiting to be resent.'
+                : "Sent {$result['sent']} of {$result['candidates']}.",
+        ]);
+    }
+
+    /** Today by default, in Nairobi time, because that is what "today" means here. */
+    protected function resendWindow(Request $request): CarbonInterface
+    {
+        $days = (int) $request->integer('days', 0);
+
+        return now('Africa/Nairobi')->startOfDay()->subDays($days)->utc();
     }
 }

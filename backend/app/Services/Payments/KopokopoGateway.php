@@ -159,7 +159,7 @@ class KopokopoGateway
      * Reads an incoming-payment result, whether it arrived on the callback or
      * came back from a query.
      *
-     * @return array{status: string, receipt: ?string, amount: float, phone: ?string, reference: ?string, raw: array}
+     * @return array{status: string, receipt: ?string, amount: float, phone: ?string, reference: ?string, failure_reason: ?string, till: ?string, raw: array}
      */
     public function readResult(array $payload): array
     {
@@ -178,12 +178,19 @@ class KopokopoGateway
             $status = 'pending';
         }
 
+        // Kopo Kopo explains a failure in an errors array, e.g. "No response from
+        // user." when the buyer ignored the prompt. Keep it: it is the only thing
+        // that tells support why a payment did not land.
+        $errors = data_get($attributes, 'event.errors');
+
         return [
             'status' => $status,
             'receipt' => data_get($resource, 'reference'),
             'amount' => (float) data_get($resource, 'amount', 0),
             'phone' => data_get($resource, 'sender_phone_number'),
             'reference' => data_get($attributes, 'metadata.reference'),
+            'failure_reason' => is_array($errors) ? (implode(' ', $errors) ?: null) : ($errors ?: null),
+            'till' => data_get($resource, 'till_number'),
             'raw' => $payload,
         ];
     }

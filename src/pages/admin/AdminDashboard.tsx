@@ -16,6 +16,7 @@ interface Overview {
   money: {
     gmv: number; gmv_prev: number; fees: number; fees_prev: number; orders: number; orders_prev: number;
     avg_order: number; owed_to_organisers: number; payouts_waiting: number; payouts_overdue: number;
+    gmv_online: number; gmv_cash: number; cash_orders: number;
     paid_out: number; fee_all_time: number;
   };
   growth: {
@@ -150,8 +151,21 @@ export default function AdminDashboard() {
             <>
               {/* Money */}
               <section aria-label="Money" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <Tile label="Ticket sales" value={kes(m.gmv)} icon={Banknote} sub={<Delta now={m.gmv} prev={m.gmv_prev} />} />
-                <Tile label="Tikooh revenue (fees)" value={kes(m.fees)} icon={Receipt} sub={<Delta now={m.fees} prev={m.fees_prev} />} />
+                <Tile label="Ticket sales" value={kes(m.gmv)} icon={Banknote} to="/admin/payments"
+                  sub={<>
+                    <Delta now={m.gmv} prev={m.gmv_prev} />
+                    {/* Cash never reached Tikooh, so the split is the honest figure. */}
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      {kes(m.gmv_online)} online{m.gmv_cash > 0 ? ` + ${kes(m.gmv_cash)} cash at the door` : ""}
+                    </div>
+                  </>} />
+                <Tile label="Tikooh revenue (fees)" value={kes(m.fees)} icon={Receipt}
+                  sub={<>
+                    <Delta now={m.fees} prev={m.fees_prev} />
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      {m.gmv_cash > 0 ? "charged on the online sales only" : `${kes(m.fee_all_time)} all time`}
+                    </div>
+                  </>} />
                 <Tile label="Paid orders" value={m.orders.toLocaleString()} icon={Ticket}
                   sub={<span className="text-xs text-muted-foreground">avg {kes(m.avg_order)}</span>} />
                 <Tile label="Owed to organisers" value={kes(m.owed_to_organisers)} icon={Wallet} to="/admin/payouts"

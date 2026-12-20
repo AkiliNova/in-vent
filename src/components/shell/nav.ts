@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, CalendarDays, Users, ScanLine, QrCode, Tag, Megaphone, Wallet, Building2,
-  ShieldCheck, Inbox, BookOpen, SlidersHorizontal, UserCog, type LucideIcon,
+  ShieldCheck, Inbox, BookOpen, SlidersHorizontal, UserCog, Receipt, MessageSquareQuote, type LucideIcon,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/api";
 
@@ -34,9 +34,13 @@ export function navFor(user: AuthUser | null): NavGroup[] {
         { href: "/campaigns", label: "Campaigns", icon: Megaphone, keywords: "sms email bulk contacts message" },
         { href: "/admin/messages", label: "Message log", icon: Inbox, keywords: "sent emails sms delivery" },
       ] },
-      { label: "Money", items: [{ href: "/admin/payouts", label: "Payouts", icon: ShieldCheck, keywords: "withdrawals mpesa b2c" }] },
+      { label: "Money", items: [
+        { href: "/admin/payments", label: "Payments", icon: Receipt, keywords: "orders transactions references receipt mpesa kopokopo till reconcile trace" },
+        { href: "/admin/payouts", label: "Payouts", icon: ShieldCheck, keywords: "withdrawals mpesa b2c" },
+      ] },
       { label: "Platform", items: [
         { href: "/admin/organisers", label: "Organisers", icon: Building2, keywords: "tenants accounts merchants" },
+        { href: "/admin/feedback", label: "Organiser feedback", icon: MessageSquareQuote, keywords: "survey score nps verdict experience happy unhappy churn" },
         { href: "/admin/blog", label: "Blog", icon: BookOpen, keywords: "posts articles" },
         { href: "/admin/settings", label: "Settings", icon: SlidersHorizontal, keywords: "sms email mpesa config" },
       ] },
@@ -45,14 +49,23 @@ export function navFor(user: AuthUser | null): NavGroup[] {
 
   // Door staff (ushers): the gate only. The API refuses them everything else.
   if (user?.role === "staff") {
-    return [{ label: "At the door", items: eventItems.filter((i) => STAFF_PAGES.includes(i.href)) }];
+    return [
+      { label: "At the door", items: eventItems.filter((i) => STAFF_PAGES.includes(i.href)) },
+      // "I paid already" is a door question, so the answer belongs at the door.
+      { label: "Money", items: [
+        { href: "/sales", label: "Check a payment", icon: Receipt, keywords: "did they pay mpesa receipt code phone number transaction" },
+      ] },
+    ];
   }
 
   return [
     { label: "Home", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, keywords: "home overview" }] },
     { label: "Events", items: eventItems },
     { label: "Engage", items: [{ href: "/campaigns", label: "Campaigns", icon: Megaphone, keywords: "sms email bulk contacts message" }] },
-    { label: "Money", items: [{ href: "/payouts", label: "Wallet", icon: Wallet, keywords: "balance withdraw payouts sales" }] },
+    { label: "Money", items: [
+      { href: "/sales", label: "Sales", icon: Receipt, keywords: "transactions payments orders mpesa receipt code phone number did they pay check buyer" },
+      { href: "/payouts", label: "Wallet", icon: Wallet, keywords: "balance withdraw payouts" },
+    ] },
     { label: "Account", items: [
       { href: "/settings", label: "Business settings", icon: Building2, keywords: "profile payout number" },
       { href: "/team", label: "Team", icon: UserCog, keywords: "users staff ushers logins invite organiser password" },
@@ -61,7 +74,7 @@ export function navFor(user: AuthUser | null): NavGroup[] {
 }
 
 /** Pages door staff can use; the rest send them to the scanner. */
-export const STAFF_PAGES = ["/scanner", "/guests", "/register"];
+export const STAFF_PAGES = ["/scanner", "/guests", "/register", "/sales"];
 
 export const homeFor = (user: AuthUser | null) =>
   user?.role === "super_admin" ? "/admin" : user?.role === "staff" ? "/scanner" : "/dashboard";

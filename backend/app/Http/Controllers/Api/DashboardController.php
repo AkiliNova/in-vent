@@ -9,7 +9,9 @@ use App\Models\Event;
 use App\Models\FeedbackResponse;
 use App\Models\Lead;
 use App\Models\Order;
+use App\Models\Payout;
 use App\Models\Tenant;
+use App\Models\WalletEntry;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -158,7 +160,9 @@ class DashboardController extends Controller
             'suspended' => Tenant::where('suspended', true)->count(),
             'events' => Event::withoutGlobalScope('tenant')->count(),
             'attendees' => Attendee::withoutGlobalScope('tenant')->count(),
+            // Everything sold, however it was paid for.
             'gross_volume' => (float) Order::withoutGlobalScope('tenant')->where('status', 'paid')->sum('total'),
+            'volume' => $this->volume(),
             'top_tenants' => Tenant::query()
                 ->withCount('events')
                 ->withSum(['payouts as payout_total' => fn ($q) => $q->where('status', 'paid')], 'net_amount')
@@ -166,6 +170,51 @@ class DashboardController extends Controller
                 ->limit(10)
                 ->get(['id', 'organization_name', 'package', 'suspended']),
         ]));
+    }
+
+    /**
+     * Money sold, split by who actually ended up holding it.
+     *
+     * Lumping these together is what makes the headline figure untrustworthy:
+     * cash taken at a gate never passed through Tikooh and earns no fee, so a
+     * single "gross volume" number reads as though the platform handled money
+     * it never saw. Tikooh's own revenue is the fee, not the volume.
+     *
+     * @return array<string, mixed>
+     */
+    protected function volume(): array
+    {
+        $paid = fn () => Order::withoutGlobalScope('tenant')->where('status', 'paid');
+
+        // Door sales are entered by the organiser; "free" never had money.
+        $cashProviders = ['cash', 'manual'];
+
+        $online = (clone $paid())->whereNotIn('provider', [...$cashProviders, 'free'])->where('total', '>', 0);
+        $cash = (clone $paid())->whereIn('provider', $cashProviders);
+        $free = (clone $paid())->where(fn ($q) => $q->where('provider', 'free')->orWhere('total', 0));
+
+        // What Tikooh actually earned, held as negative platform_fee entries.
+        $fees = abs((float) WalletEntry::withoutGlobalScope('tenant')
+            ->where('type', WalletEntry::PLATFORM_FEE)
+            ->sum('amount'));
+
+        $onlineAmount = (float) (clone $online)->sum('total');
+        $cashAmount = (float) (clone $cash)->sum('total');
+
+        return [
+            // Money that moved through Tikooh's own M-Pesa collection.
+            'online' => ['orders' => (clone $online)->count(), 'amount' => $onlineAmount],
+            // Cash and manually-marked sales: the organiser already holds it.
+            'cash' => ['orders' => (clone $cash)->count(), 'amount' => $cashAmount],
+            'free' => ['orders' => (clone $free)->count(), 'amount' => 0.0],
+            // Everything sold, online and cash together.
+            'total_sold' => $onlineAmount + $cashAmount,
+            // Tikooh's revenue: the 10% on the online portion, nothing else.
+            'platform_revenue' => $fees,
+            // Owed to organisers, once payouts already sent are taken off.
+            'owed_to_organisers' => $onlineAmount - $fees - (float) Payout::withoutGlobalScope('tenant')
+                ->where('status', 'paid')->sum('net_amount'),
+        ];
     }
 
     /**

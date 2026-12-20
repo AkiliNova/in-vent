@@ -11,6 +11,7 @@ use App\Models\PromoCode;
 use App\Models\Ticket;
 use App\Models\TicketTier;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -93,7 +94,7 @@ class OrderService
                 'total' => max(0, round($subtotal - $discount, 2)),
                 'currency' => $event->currency,
                 'status' => 'pending',
-                'expires_at' => now()->addMinutes(20),
+                'expires_at' => now()->addMinutes((int) config('tikooh.hold_minutes')),
             ]);
 
             $order->items()->createMany($lines);
@@ -132,6 +133,10 @@ class OrderService
                     'provider' => $provider,
                     'provider_reference' => data_get($providerPayload, 'receipt')
                         ?? data_get($providerPayload, 'reference'),
+                    // Which till or paybill the money actually landed in — the
+                    // first thing asked when a sale has to be traced.
+                    'provider_account' => data_get($providerPayload, 'till')
+                        ?: data_get($providerPayload, 'paybill'),
                     'amount' => $order->total,
                     'currency' => $order->currency,
                     'status' => 'completed',
@@ -176,6 +181,180 @@ class OrderService
 
             return $order->fresh();
         });
+    }
+
+    /**
+     * Counts a prompt as sent, and remembers the number it went to.
+     *
+     * Attempts are counted on the way out rather than when a failure comes
+     * back, because the commonest failure of all — the buyer never touches the
+     * prompt — may produce no callback at all, and an order nobody is paying
+     * for must still run out of road.
+     */
+    public function noteAttempt(Order $order, ?string $phone = null): Order
+    {
+        return DB::transaction(function () use ($order, $phone) {
+            $order = Order::withoutGlobalScope('tenant')->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            $order->update([
+                'payment_attempts' => (int) $order->payment_attempts + 1,
+                // A buyer correcting a mistyped number is a common retry, and
+                // the ticket SMS must go to the number that actually paid.
+                'buyer_phone' => $phone ?: $order->buyer_phone,
+                // A prompt is out again, so the last failure is no longer what
+                // is happening — the checkout page stops showing it.
+                'last_failure_reason' => null,
+            ]);
+
+            return $order->fresh();
+        });
+    }
+
+    /**
+     * Records a prompt the provider turned down, without giving up on the sale.
+     *
+     * This is the ordinary path for a failed M-Pesa push. The seats stay held
+     * and the buyer's details stay put, so they can simply send the prompt
+     * again — a mistyped PIN or an ignored prompt used to cost the whole order,
+     * and most buyers never came back to rebuild it. The order only becomes
+     * terminal once the hold runs out or the attempts are used up.
+     *
+     * @param  array<string, mixed>|null  $providerPayload
+     */
+    public function recordAttemptFailure(Order $order, string $provider, ?array $providerPayload = null): Order
+    {
+        return DB::transaction(function () use ($order, $provider, $providerPayload) {
+            $order = Order::withoutGlobalScope('tenant')->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($order->isPaid()) {
+                return $order;
+            }
+
+            $reason = $this->failureReason($providerPayload);
+
+            $this->recordPayment($order, $provider, $providerPayload, 'failed', $reason);
+
+            $order->update([
+                'last_failure_reason' => $reason,
+                'last_failed_at' => now(),
+                // Cleared so status polling stops reconciling the dead attempt
+                // and the next push starts from a clean slate.
+                'provider_reference' => null,
+            ]);
+
+            $order->refresh();
+
+            // Out of road: release the seats so somebody else can have them.
+            if ($order->status === 'pending' && ! $order->isPayable()) {
+                $this->expire($order);
+                $order->update(['status' => 'failed']);
+            }
+
+            return $order->fresh();
+        });
+    }
+
+    /**
+     * Ends an order for good and records why. Used for provider reversals and
+     * for attempts that cannot be retried, not for an ordinary failed prompt —
+     * that goes through recordAttemptFailure() so the buyer keeps their seats.
+     *
+     * @param  array<string, mixed>|null  $providerPayload
+     */
+    public function markFailed(Order $order, string $provider, ?array $providerPayload = null, string $status = 'failed'): Order
+    {
+        return DB::transaction(function () use ($order, $provider, $providerPayload, $status) {
+            $order = Order::withoutGlobalScope('tenant')->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($order->isPaid()) {
+                return $order;
+            }
+
+            // Release the held seats first: expire() only acts while pending.
+            if ($order->status === 'pending') {
+                $this->expire($order);
+            }
+
+            $order->update(['status' => $status]);
+
+            $this->recordPayment(
+                $order,
+                $provider,
+                $providerPayload,
+                $status === 'refunded' ? 'reversed' : 'failed',
+                $this->failureReason($providerPayload),
+            );
+
+            return $order->fresh();
+        });
+    }
+
+    /**
+     * Rebuilds an order whose hold expired, as a new one with the same basket
+     * and buyer. The buyer re-enters nothing; if a tier has since sold out the
+     * reservation simply fails, as it would for any other buyer.
+     */
+    public function rebuild(Order $order): Order
+    {
+        $event = $order->event()->withoutGlobalScope('tenant')->firstOrFail();
+
+        // The sweep runs every minute, so a buyer can arrive here while their
+        // lapsed order still holds its seats. Release them first or the rebuild
+        // reserves the same seats a second time against the same tier.
+        if ($order->status === 'pending') {
+            $this->expire($order);
+        }
+
+        $items = $order->items->map(fn ($item) => [
+            'ticket_tier_id' => $item->ticket_tier_id,
+            'quantity' => $item->quantity,
+        ])->all();
+
+        $fresh = $this->createPendingOrder($event, $items, [
+            'name' => $order->buyer_name,
+            'email' => $order->buyer_email,
+            'phone' => $order->buyer_phone,
+        ], $order->promoCode?->code);
+
+        // Keeps the support trail across the new reference.
+        $fresh->update(['replaces_order_id' => $order->id]);
+
+        return $fresh->fresh('items');
+    }
+
+    /** The provider's own words for why an attempt failed. */
+    protected function failureReason(?array $providerPayload): ?string
+    {
+        return Str::limit((string) (
+            data_get($providerPayload, 'failure_reason')
+            ?: data_get($providerPayload, 'reason')
+            ?: data_get($providerPayload, 'result_desc')
+        ), 480, '') ?: null;
+    }
+
+    /** @param  array<string, mixed>|null  $providerPayload */
+    protected function recordPayment(
+        Order $order,
+        string $provider,
+        ?array $providerPayload,
+        string $status,
+        ?string $failureReason = null,
+    ): Payment {
+        return Payment::create([
+            'order_id' => $order->id,
+            'provider' => $provider,
+            'provider_reference' => data_get($providerPayload, 'receipt')
+                ?: data_get($providerPayload, 'reference')
+                ?: $order->provider_reference,
+            'provider_account' => data_get($providerPayload, 'till')
+                ?: data_get($providerPayload, 'paybill'),
+            'amount' => $order->total,
+            'currency' => $order->currency,
+            'status' => $status,
+            'failure_reason' => $failureReason,
+            'raw_response' => $providerPayload,
+            'confirmed_at' => null,
+        ]);
     }
 
     /**

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { api, errorMessage } from "@/lib/api";
+import ResendFailedSms from "@/components/admin/ResendFailedSms";
 
 interface Row {
   id: number;
@@ -44,6 +45,8 @@ export default function AdminMessages() {
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [open, setOpen] = useState<(Row & { body: string | null }) | null>(null);
+  // Bumped after a resend so the table shows the new rows straight away.
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -52,7 +55,7 @@ export default function AdminMessages() {
         .catch((e) => toast({ title: "Couldn't load messages", description: errorMessage(e), variant: "destructive" }));
     }, 250);
     return () => window.clearTimeout(t);
-  }, [n, q, channel, status, type]);
+  }, [n, q, channel, status, type, tick]);
 
   const show = async (r: Row) => {
     try {
@@ -91,6 +94,8 @@ export default function AdminMessages() {
               ))}
             </div>
           )}
+
+          <ResendFailedSms onDone={() => setTick((t) => t + 1)} />
 
           <div className="flex flex-wrap gap-2">
             <div className="relative flex-1 min-w-[220px]">

@@ -9,6 +9,7 @@ use App\Models\Attendee;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\Event;
+use App\Models\Order;
 use App\Models\SmsNumberFlag;
 use App\Models\Suppression;
 use App\Models\Tenant;
@@ -594,5 +595,39 @@ class CampaignController extends Controller
         abort(422, $request->user()->isSuperAdmin()
             ? sprintf('Africa\'s Talking balance is %s %s but this campaign needs about KES %s. Top up first.', $balance['currency'], number_format($balance['amount'], 2), number_format($cost, 2))
             : 'SMS sending is temporarily unavailable. Please try again later or contact Tikooh support.');
+    }
+
+    /**
+     * "Don't email me about unfinished bookings", from the recovery email.
+     *
+     * GET only shows a button: mail scanners prefetch links and must not
+     * unsubscribe anyone by doing so.
+     */
+    public function offersUnsubscribePage(int $order)
+    {
+        return response()->view('mail.unsubscribe', [
+            'done' => false,
+            'sender' => $this->orderSender($order),
+        ]);
+    }
+
+    public function offersUnsubscribeConfirm(int $order)
+    {
+        $found = Order::withoutGlobalScope('tenant')->find($order);
+
+        if ($found && $found->buyer_email) {
+            $this->suppress($found->tenant_id, 'email', $found->buyer_email);
+        }
+
+        return response()->view('mail.unsubscribe', [
+            'done' => true,
+            'sender' => $this->orderSender($order),
+        ]);
+    }
+
+    protected function orderSender(int $order): string
+    {
+        return Order::withoutGlobalScope('tenant')->with('tenant:id,organization_name')->find($order)
+            ?->tenant?->organization_name ?: 'Tikooh';
     }
 }

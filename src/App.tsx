@@ -16,12 +16,16 @@ import OrganizerOnboarding from "./pages/OrganizerOnboarding";
 import EventsDashboard from "./pages/admin/EventsDashboard";
 import PublicEvent from "./pages/PublicEvent";
 import PaymentResponsePage from "./pages/PaymentResponsePage";
+import ResumeOrder from "./pages/ResumeOrder";
 import EventsPage from "./pages/Events";
 import MyTickets from "./pages/MyTickets";
 import Payouts from "./pages/Payouts";
 import BusinessSettings from "./pages/BusinessSettings";
 import Help from "./pages/Help";
 import AdminPayouts from "./pages/admin/AdminPayouts";
+import AdminPayments from "./pages/admin/AdminPayments";
+import Sales from "./pages/Sales";
+import AdminFeedback from "./pages/admin/AdminFeedback";
 import AdminSettings from "./pages/admin/AdminSettings";
 import AdminMessages from "./pages/admin/AdminMessages";
 import Blog from "./pages/Blog";
@@ -58,6 +62,7 @@ const App = () => (
           <Route path="/e/:uuid" element={<PublicEvent />} />
           <Route path="/events/:tenantId/:eventId" element={<PublicEvent />} />
           <Route path="/payment-response" element={<PaymentResponsePage />} />
+          <Route path="/pay/:reference" element={<ResumeOrder />} />
           <Route path="/my-tickets" element={<MyTickets />} />
           <Route path="/help" element={<Help />} />
           <Route path="/blog" element={<Blog />} />
@@ -74,6 +79,7 @@ const App = () => (
             <Route path="/scanner" element={<Scanner />} />
             <Route path="/guests" element={<Guests />} />
             <Route path="/payouts" element={<Payouts />} />
+            <Route path="/sales" element={<Sales />} />
             <Route path="/wallet" element={<Payouts />} />
             <Route path="/settings" element={<BusinessSettings />} />
             <Route path="/promo-codes" element={<PromoCodes />} />
@@ -84,6 +90,8 @@ const App = () => (
             <Route path="/admin/organisers" element={<AdminOrganisers />} />
             <Route path="/admin/organisers/:id" element={<AdminOrganiserDetail />} />
             <Route path="/admin/payouts" element={<AdminPayouts />} />
+            <Route path="/admin/payments" element={<AdminPayments />} />
+            <Route path="/admin/feedback" element={<AdminFeedback />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
             <Route path="/admin/messages" element={<AdminMessages />} />
             <Route path="/admin/blog" element={<BlogManager />} />
