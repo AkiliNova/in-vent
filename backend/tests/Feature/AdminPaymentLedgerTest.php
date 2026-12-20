@@ -332,23 +332,33 @@ class AdminPaymentLedgerTest extends TestCase
 
     // ── Switching the page to one event ─────────────────────────────────────
 
-    public function test_the_event_picker_offers_only_events_that_took_money(): void
+    public function test_the_event_picker_offers_events_that_were_paid_for_and_events_that_only_tried(): void
     {
         [, $acmeEvent, $acmeTier] = $this->seedOrganiser('Acme');
+        [, $luckEvent, $luckTier] = $this->seedOrganiser('Hardluck', 500);
         $this->seedOrganiser('Quiet');
 
-        $order = $this->order($acmeEvent, $acmeTier);
-        TenantContext::withoutScoping(fn () => app(OrderService::class)->markPaid($order, 'kopokopo', ['receipt' => 'ABC123']));
+        $paid = $this->order($acmeEvent, $acmeTier);
+        $lost = $this->order($luckEvent, $luckTier);
+        TenantContext::withoutScoping(function () use ($paid, $lost) {
+            app(OrderService::class)->markPaid($paid, 'kopokopo', ['receipt' => 'ABC123']);
+            app(OrderService::class)->markFailed($lost, 'kopokopo', ['failure_reason' => 'No response from user.']);
+        });
 
         $this->asAdmin();
 
-        $body = $this->getJson('/api/admin/payments/events')->assertOk()->json('events');
+        $body = collect($this->getJson('/api/admin/payments/events')->assertOk()->json('events'))
+            ->keyBy('title');
 
-        // Quiet Fest sold nothing, so it is not in the list.
-        $this->assertCount(1, $body);
-        $this->assertSame('Acme Fest', $body[0]['title']);
-        $this->assertSame('Acme', $body[0]['organiser']);
-        $this->assertEquals(1000, $body[0]['gross']);
+        // Quiet Fest has no orders at all, so there is nothing to look at.
+        $this->assertCount(2, $body);
+        $this->assertSame('Acme', $body['Acme Fest']['organiser']);
+        $this->assertEquals(1000, $body['Acme Fest']['gross']);
+
+        // An event that took nothing still belongs here: it is the row ops most
+        // needs. The count is every attempt; the gross is only what was paid.
+        $this->assertEquals(0, $body['Hardluck Fest']['gross']);
+        $this->assertSame(1, $body['Hardluck Fest']['orders_count']);
     }
 
     public function test_switching_to_an_event_narrows_the_rows_and_the_totals(): void

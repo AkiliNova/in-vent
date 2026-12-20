@@ -167,6 +167,14 @@ export default function AdminDashboard() {
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {m.gmv_cash > 0 ? `on ${kes(m.gmv_online)} collected · ` : ""}{kes(m.fee_all_time)} all time
                     </div>
+                    {/* Say the cash out loud rather than leaving the gap between
+                        the headline and the fee to be worked out. Door money is
+                        the organiser's own; no fee is due on it. */}
+                    {m.gmv_cash > 0 && (
+                      <div className="text-xs text-muted-foreground">
+                        {kes(m.gmv_cash)} cash at the door · no fee due
+                      </div>
+                    )}
                   </>} />
                 <Tile label="Paid orders" value={m.orders.toLocaleString()} icon={Ticket}
                   sub={<span className="text-xs text-muted-foreground">avg {kes(m.avg_order)}</span>} />

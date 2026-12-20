@@ -224,7 +224,12 @@ export default function AdminPayments() {
                   <option key={e.event_id} value={String(e.event_id)}>
                     {e.title}
                     {e.organiser ? ` — ${e.organiser}` : ""}
-                    {` · ${kes(e.gross)}`}
+                    {/* An event with attempts but nothing collected is the most
+                        interesting row on this screen, so say so rather than
+                        showing a bare KES 0. */}
+                    {e.gross > 0
+                      ? ` · ${kes(e.gross)}`
+                      : ` · ${e.orders_count} tried, none paid`}
                   </option>
                 ))}
               </select>
