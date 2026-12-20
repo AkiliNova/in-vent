@@ -1,7 +1,8 @@
 import { AlertCircle, Clock, RotateCw, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { OrderStatus, holdLeft } from "./payment";
+import { OrderStatus, holdLeft, supportsRetry } from "./payment";
 
 interface Props {
   status: OrderStatus;
@@ -31,6 +32,30 @@ export default function RetryNotice({ status, onRetry, onRebuild, busy }: Props)
   }, [status.expires_at, status.can_retry]);
 
   if (status.status === "paid") return null;
+
+  // An API that predates retrying says nothing about it. Offering a button it
+  // cannot honour would fail, and saying "start the same order again" without
+  // one is a dead end, so fall back to the plain route: back to the event.
+  if (!supportsRetry(status)) {
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 space-y-3">
+        <div className="flex gap-2">
+          <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+          <div className="space-y-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">The payment did not go through.</p>
+            <p className="text-sm text-muted-foreground">
+              Nothing has been charged. You can pick your tickets again and we will send a fresh M-Pesa prompt.
+            </p>
+          </div>
+        </div>
+        {status.event && (
+          <Button asChild className="w-full">
+            <Link to={`/e/${status.event.uuid}`}>Start again</Link>
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   const failure = status.failure;
 
@@ -62,7 +87,7 @@ export default function RetryNotice({ status, onRetry, onRebuild, busy }: Props)
                 <Clock className="w-3 h-3" /> Your tickets are held for {left}
               </span>
             ) : <span />}
-            {status.attempts_left > 0 && status.attempts_left <= 2 && (
+            {(status.attempts_left ?? 0) > 0 && (status.attempts_left ?? 0) <= 2 && (
               <span>{status.attempts_left} {status.attempts_left === 1 ? "try" : "tries"} left</span>
             )}
           </div>
