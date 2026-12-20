@@ -138,14 +138,16 @@ export default function Sales() {
               <div className="glass rounded-2xl p-4">
                 <div className="text-2xl font-bold tabular-nums text-foreground">{kes(t.online.amount)}</div>
                 <div className="text-xs text-muted-foreground mt-0.5">Paid online · {t.online.orders} orders</div>
+                {/* The fee spans both columns, so it is named as covering all
+                    sales: only the online money is Tikooh's to pay out of. */}
                 <div className="text-xs text-muted-foreground mt-1">
-                  less {kes(t.platform_fees)} Tikooh fee → <span className="text-success">{kes(t.net_from_tikooh)}</span> yours
+                  less {kes(t.platform_fees)} Tikooh fee on all sales → <span className="text-success">{kes(t.net_from_tikooh)}</span> payable to you
                 </div>
               </div>
               <div className="glass rounded-2xl p-4">
                 <div className="text-2xl font-bold tabular-nums text-foreground">{kes(t.door.amount)}</div>
                 <div className="text-xs text-muted-foreground mt-0.5">Cash at the door · {t.door.orders} orders</div>
-                <div className="text-xs text-muted-foreground mt-1">You already hold this — no fee charged</div>
+                <div className="text-xs text-muted-foreground mt-1">Already in your hand — its fee comes off the online balance</div>
               </div>
               <div className="glass rounded-2xl p-4">
                 <div className="text-2xl font-bold tabular-nums text-foreground">

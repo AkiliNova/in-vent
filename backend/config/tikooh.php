@@ -5,6 +5,12 @@ return [
     // A tenant's own `platform_fee_percent` overrides this.
     'platform_fee_percent' => (float) env('TIKOOH_PLATFORM_FEE_PERCENT', 10),
 
+    // Cash taken at the door still used Tikooh to register the guest, issue the
+    // ticket and send the confirmation, so the same fee is charged on it. The
+    // cash itself is never credited, so the fee comes out of the organiser's
+    // online balance. Turn off to go back to charging online sales only.
+    'fee_on_cash' => filter_var(env('TIKOOH_FEE_ON_CASH', true), FILTER_VALIDATE_BOOL),
+
     // B2C will not send less than KES 10.
     'min_withdrawal' => (float) env('TIKOOH_MIN_WITHDRAWAL', 10),
     'max_withdrawal' => (float) env('TIKOOH_MAX_WITHDRAWAL', 150000),

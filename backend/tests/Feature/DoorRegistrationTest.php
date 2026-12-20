@@ -7,6 +7,8 @@ use App\Models\Tenant;
 use App\Models\TicketTier;
 use App\Models\User;
 use App\Models\WalletEntry;
+use App\Services\OrderService;
+use App\Services\WalletService;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -56,11 +58,62 @@ class DoorRegistrationTest extends TestCase
         $this->assertSame(0, WalletEntry::withoutGlobalScope('tenant')->count());
     }
 
-    public function test_door_cash_counts_the_sale_but_never_reaches_the_wallet(): void
+    public function test_door_cash_is_never_credited_but_the_platform_fee_is_charged(): void
     {
-        $this->register()->assertCreated()->assertJsonPath('total', '1000.00');
+        config(['tikooh.platform_fee_percent' => 10, 'tikooh.fee_on_cash' => true]);
+
+        $this->register()->assertCreated()
+            ->assertJsonPath('total', '1000.00')
+            // Said out loud at the door rather than turning up on the wallet
+            // unannounced.
+            ->assertJsonPath('platform_fee', 100);
 
         $this->assertSame(1, $this->tier->fresh()->sold);
+
+        $entries = WalletEntry::withoutGlobalScope('tenant')->get();
+
+        // The cash is in the organiser's hand, so crediting it would let them
+        // withdraw it twice. The fee stands on its own.
+        $this->assertCount(1, $entries);
+        $this->assertSame(WalletEntry::PLATFORM_FEE, $entries[0]->type);
+        $this->assertEquals(-100, $entries[0]->amount);
+        $this->assertStringContainsString('cash sale', $entries[0]->description);
+    }
+
+    public function test_the_cash_fee_comes_out_of_what_the_organiser_can_withdraw(): void
+    {
+        config(['tikooh.platform_fee_percent' => 10, 'tikooh.fee_on_cash' => true]);
+
+        // One online sale Tikooh holds the money for, one cash sale it does not.
+        $online = TenantContext::withoutScoping(fn () => app(OrderService::class)->createPendingOrder(
+            $this->event,
+            [['ticket_tier_id' => $this->tier->id, 'quantity' => 1]],
+            ['name' => 'Buyer', 'email' => 'b@x.com', 'phone' => '0712345679'],
+        ));
+        TenantContext::withoutScoping(fn () => app(OrderService::class)->markPaid($online, 'mpesa', ['receipt' => 'OK1']));
+
+        $this->register()->assertCreated();
+
+        // 1,000 held, less 100 on it, less 100 on the 1,000 taken at the door.
+        $this->assertEquals(800.0, app(WalletService::class)->balance($this->event->tenant_id));
+    }
+
+    public function test_a_complimentary_ticket_is_still_free_of_charge(): void
+    {
+        config(['tikooh.platform_fee_percent' => 10, 'tikooh.fee_on_cash' => true]);
+
+        $this->register(['payment' => 'complimentary'])->assertCreated()
+            ->assertJsonPath('platform_fee', 0);
+
+        $this->assertSame(0, WalletEntry::withoutGlobalScope('tenant')->count());
+    }
+
+    public function test_the_cash_fee_can_be_switched_off(): void
+    {
+        config(['tikooh.platform_fee_percent' => 10, 'tikooh.fee_on_cash' => false]);
+
+        $this->register()->assertCreated()->assertJsonPath('platform_fee', 0);
+
         $this->assertSame(0, WalletEntry::withoutGlobalScope('tenant')->count());
     }
 

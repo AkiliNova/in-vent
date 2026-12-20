@@ -162,17 +162,17 @@ export default function AdminDashboard() {
                 <Tile label="Tikooh revenue (fees)" value={kes(m.fees)} icon={Receipt}
                   sub={<>
                     <Delta now={m.fees} prev={m.fees_prev} />
-                    {/* The KSh figures spelled out: what it was charged on, and
-                        what Tikooh has earned since it started. */}
+                    {/* The KSh figures spelled out: what the fee was charged
+                        on, and what Tikooh has earned since it started. Cash is
+                        charged too — the registration ran through Tikooh — but
+                        the fee comes out of the organiser's online balance,
+                        because the cash itself never arrived. */}
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      {m.gmv_cash > 0 ? `on ${kes(m.gmv_online)} collected · ` : ""}{kes(m.fee_all_time)} all time
+                      {kes(m.fee_all_time)} all time
                     </div>
-                    {/* Say the cash out loud rather than leaving the gap between
-                        the headline and the fee to be worked out. Door money is
-                        the organiser's own; no fee is due on it. */}
                     {m.gmv_cash > 0 && (
                       <div className="text-xs text-muted-foreground">
-                        {kes(m.gmv_cash)} cash at the door · no fee due
+                        on {kes(m.gmv_online)} online + {kes(m.gmv_cash)} cash
                       </div>
                     )}
                   </>} />

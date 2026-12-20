@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Event;
 use App\Models\Order;
+use App\Models\WalletEntry;
 use App\Rules\ValidPhone;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
@@ -15,9 +16,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Organiser-side registration: walk-ins at the door, VIPs, guest lists.
  * Goes through the normal order flow so every guest gets a real ticket the
- * scanner accepts (and the SMS/email confirmation), but the money is never
- * credited to the wallet — complimentary is free, and door cash is already
- * in the organiser's hand.
+ * scanner accepts (and the SMS/email confirmation). The cash itself is never
+ * credited to the wallet — it is already in the organiser's hand, and
+ * crediting it would let them withdraw it twice — but the platform fee on a
+ * cash sale is charged, because the registration ran through Tikooh.
+ * Complimentary tickets are free and carry no fee.
  */
 class RegistrationController extends Controller
 {
@@ -61,10 +64,19 @@ class RegistrationController extends Controller
 
         ActivityLog::record('registered_guest', $order, "{$data['payment']} registration for {$data['name']}");
 
+        // The fee is charged but not deducted here (the cash never passed
+        // through Tikooh), so the door screen can say what it came to rather
+        // than leaving it to turn up on the wallet unannounced.
+        $fee = WalletEntry::withoutGlobalScope('tenant')
+            ->where('order_id', $order->id)
+            ->where('type', WalletEntry::PLATFORM_FEE)
+            ->sum('amount');
+
         return response()->json([
             'reference' => $order->reference,
             'total' => $order->total,
             'payment' => $data['payment'],
+            'platform_fee' => abs((float) $fee),
             'tickets' => $order->tickets()->get(['code', 'holder_name']),
         ], 201);
     }

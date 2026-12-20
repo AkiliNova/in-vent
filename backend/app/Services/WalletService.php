@@ -16,8 +16,8 @@ use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -67,21 +67,33 @@ class WalletService
      * Credits a paid order to its organiser, net of the platform fee. Runs
      * inside OrderService::markPaid's transaction; the unique index on
      * (order_id, type) makes it idempotent.
+     *
+     * A door sale is the one case where the two halves come apart: the cash is
+     * already in the organiser's hand, so there is no sale to credit, but the
+     * registration, the ticket, the scanner and the confirmation all went
+     * through Tikooh, so the fee is still owed. It is written on its own, and
+     * draws down the balance built from that organiser's online sales.
      */
     public function creditSale(Order $order): void
     {
         $gross = round((float) $order->total, 2);
 
-        // Cash taken at the door is already in the organiser's hand; crediting
-        // it would let them withdraw it a second time.
-        if (in_array($order->provider, ['cash', 'complimentary'], true)) {
+        // A complimentary ticket was given away. Nothing was sold, so there is
+        // nothing to charge on.
+        if ($order->provider === 'complimentary') {
             return;
         }
 
-        // Same for an organiser collecting into their own Kopo Kopo till: the
-        // buyer paid them, not the platform, so there is no balance to hold
-        // and no fee to take out of money we never received.
-        if ($order->provider === 'kopokopo' && KopokopoGateway::collectsDirectly($order->tenant_id)) {
+        $cash = $order->provider === 'cash';
+
+        // An organiser collecting into their own Kopo Kopo till was paid by the
+        // buyer directly, not by the platform: no balance to hold, and (unlike
+        // cash at the door) no Tikooh registration behind it either.
+        if (! $cash && $order->provider === 'kopokopo' && KopokopoGateway::collectsDirectly($order->tenant_id)) {
+            return;
+        }
+
+        if ($cash && ! config('tikooh.fee_on_cash')) {
             return;
         }
 
@@ -90,7 +102,8 @@ class WalletService
         }
 
         $tenant = Tenant::find($order->tenant_id);
-        $fee = round($gross * ($tenant?->feePercent() ?? 0) / 100, 2);
+        $percent = $tenant?->feePercent() ?? 0;
+        $fee = round($gross * $percent / 100, 2);
 
         $base = [
             'tenant_id' => $order->tenant_id,
@@ -99,17 +112,22 @@ class WalletService
             'currency' => $order->currency,
         ];
 
-        WalletEntry::create($base + [
-            'type' => WalletEntry::SALE,
-            'amount' => $gross,
-            'description' => "Order {$order->reference}",
-        ]);
+        // Crediting cash would let the organiser withdraw it a second time.
+        if (! $cash) {
+            WalletEntry::create($base + [
+                'type' => WalletEntry::SALE,
+                'amount' => $gross,
+                'description' => "Order {$order->reference}",
+            ]);
+        }
 
         if ($fee > 0) {
             WalletEntry::create($base + [
                 'type' => WalletEntry::PLATFORM_FEE,
                 'amount' => -$fee,
-                'description' => "Platform fee ({$tenant->feePercent()}%) on {$order->reference}",
+                'description' => $cash
+                    ? "Platform fee ({$percent}%) on cash sale {$order->reference} — KES ".number_format($gross, 2).' taken at the door'
+                    : "Platform fee ({$percent}%) on {$order->reference}",
             ]);
         }
     }
@@ -381,7 +399,6 @@ class WalletService
             return $payout;
         });
     }
-
 
     /**
      * Emails the organiser at each step of a withdrawal. A mail failure is

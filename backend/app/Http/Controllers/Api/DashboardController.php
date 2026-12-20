@@ -176,9 +176,11 @@ class DashboardController extends Controller
      * Money sold, split by who actually ended up holding it.
      *
      * Lumping these together is what makes the headline figure untrustworthy:
-     * cash taken at a gate never passed through Tikooh and earns no fee, so a
-     * single "gross volume" number reads as though the platform handled money
-     * it never saw. Tikooh's own revenue is the fee, not the volume.
+     * cash taken at a gate never passed through Tikooh, so a single "gross
+     * volume" number reads as though the platform handled money it never saw.
+     * The fee is charged on it all the same — the registration ran through
+     * Tikooh — but it is collected out of the organiser's online balance.
+     * Tikooh's own revenue is the fee, not the volume.
      *
      * @return array<string, mixed>
      */

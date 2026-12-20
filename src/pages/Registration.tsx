@@ -16,6 +16,7 @@ interface Result {
   reference: string;
   total: string;
   payment: "complimentary" | "cash";
+  platform_fee?: number;
   tickets: { code: string; holder_name: string | null }[];
 }
 
@@ -163,7 +164,10 @@ export default function Registration() {
                   ))}
                 </div>
                 {payment === "cash" && due > 0 && (
-                  <p className="text-xs text-muted-foreground mt-2">Cash stays with you — it's recorded in your sales but not added to your Tikooh wallet.</p>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Cash stays with you — it's recorded in your sales but never added to your Tikooh wallet.
+                    The platform fee on it still applies, and comes off your wallet balance.
+                  </p>
                 )}
               </fieldset>
 
@@ -185,6 +189,14 @@ export default function Registration() {
                     <div className="text-xs text-gray-600">{events.find((e) => e.uuid === eventId)?.title}</div>
                   </div>
                 ))}
+                {/* Optional: an older API sends no fee, and silence is not
+                    the same as zero. */}
+                {result.platform_fee !== undefined && result.platform_fee > 0 && (
+                  <p className="text-xs text-muted-foreground print:hidden">
+                    You collected {kes(Number(result.total))} in cash. Tikooh's fee of {kes(result.platform_fee)} on
+                    this sale comes off your wallet balance, not the cash in hand.
+                  </p>
+                )}
                 <Button variant="secondary" className="w-full print:hidden" onClick={() => window.print()}>
                   <Printer className="w-4 h-4 mr-2" /> Print
                 </Button>
