@@ -923,3 +923,11 @@ Artisan::command('tikooh:retry-failed-sms {--hours=24} {--limit=200}', function 
 })->purpose('Resend SMS that we know were never delivered (credit ran out, provider rejected)');
 
 Schedule::command('tikooh:retry-failed-sms')->hourly()->withoutOverlapping();
+
+/*
+ * Proves the wallet still matches the orders and payouts behind it. It reads
+ * only: a mismatch is posted to ops rather than corrected, because which side
+ * is wrong is a judgement, not an arithmetic problem. Runs before the office
+ * opens so the first person in sees it.
+ */
+Schedule::command('tikooh:reconcile --alert')->dailyAt('05:30')->timezone('Africa/Nairobi')->withoutOverlapping();

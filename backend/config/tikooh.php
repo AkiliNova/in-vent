@@ -11,6 +11,14 @@ return [
     // online balance. Turn off to go back to charging online sales only.
     'fee_on_cash' => filter_var(env('TIKOOH_FEE_ON_CASH', true), FILTER_VALIDATE_BOOL),
 
+    // Door cash may be charged at a lower rate than online. It costs Tikooh no
+    // M-Pesa charge and carries no settlement or chargeback risk, and the fee
+    // can only ever be recovered from a later online payout — until one comes,
+    // it is a receivable, not revenue. Null = charge cash at the online rate.
+    'cash_fee_percent' => in_array($cashFee = env('TIKOOH_CASH_FEE_PERCENT'), [null, ''], true)
+        ? null
+        : (float) $cashFee,
+
     // B2C will not send less than KES 10.
     'min_withdrawal' => (float) env('TIKOOH_MIN_WITHDRAWAL', 10),
     'max_withdrawal' => (float) env('TIKOOH_MAX_WITHDRAWAL', 150000),

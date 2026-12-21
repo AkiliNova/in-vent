@@ -35,6 +35,22 @@ class Tenant extends Model
         return (float) ($this->platform_fee_percent ?? config('tikooh.platform_fee_percent'));
     }
 
+    /**
+     * The rate charged on cash taken at the door.
+     *
+     * Defaults to the same rate as online, which is what the organiser agreed
+     * to. A lower one can be set globally when the argument for charging cash
+     * (registration, ticketing, scanning, reporting) is worth less than the
+     * argument for charging online (all of that, plus holding and settling the
+     * money).
+     */
+    public function cashFeePercent(): float
+    {
+        $cash = config('tikooh.cash_fee_percent');
+
+        return $cash === null ? $this->feePercent() : (float) $cash;
+    }
+
     public function users(): HasMany
     {
         return $this->hasMany(User::class);

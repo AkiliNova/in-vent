@@ -102,7 +102,7 @@ class WalletService
         }
 
         $tenant = Tenant::find($order->tenant_id);
-        $percent = $tenant?->feePercent() ?? 0;
+        $percent = $cash ? ($tenant?->cashFeePercent() ?? 0) : ($tenant?->feePercent() ?? 0);
         $fee = round($gross * $percent / 100, 2);
 
         $base = [
@@ -125,6 +125,8 @@ class WalletService
             WalletEntry::create($base + [
                 'type' => WalletEntry::PLATFORM_FEE,
                 'amount' => -$fee,
+                'fee_percent' => $percent,
+                'fee_base' => $gross,
                 'description' => $cash
                     ? "Platform fee ({$percent}%) on cash sale {$order->reference} — KES ".number_format($gross, 2).' taken at the door'
                     : "Platform fee ({$percent}%) on {$order->reference}",

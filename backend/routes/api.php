@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccommodationController;
+use App\Http\Controllers\Api\AdminAnalyticsController;
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AdminPaymentController;
 use App\Http\Controllers\Api\AdminPaymentLedgerController;
@@ -410,6 +411,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('payouts/pending', [WalletController::class, 'pendingPayouts']);
         Route::get('payouts', [WalletController::class, 'adminPayouts']);
         Route::get('payouts/recent', [WalletController::class, 'adminPayoutHistory']);
+        // ── Analytics ───────────────────────────────────────────────────────
+        // Literal segments first, so none of them binds as {event}.
+        Route::get('analytics', [AdminAnalyticsController::class, 'index']);
+        Route::get('analytics/exports/{kind}', [AdminAnalyticsController::class, 'export'])
+            ->whereIn('kind', ['orders', 'events', 'payouts', 'ledger']);
+        Route::get('analytics/events/{event}', [AdminAnalyticsController::class, 'event']);
 
         Route::get('blog', [BlogController::class, 'index']);
         Route::post('blog', [BlogController::class, 'store']);

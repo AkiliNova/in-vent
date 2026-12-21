@@ -57,7 +57,7 @@ class ChargeCashFees extends Command
 
         $percents = Tenant::withoutGlobalScope('tenant')
             ->findMany($orders->pluck('tenant_id')->unique())
-            ->mapWithKeys(fn ($t) => [$t->id => ['name' => $t->organization_name, 'percent' => $t->feePercent()]]);
+            ->mapWithKeys(fn ($t) => [$t->id => ['name' => $t->organization_name, 'percent' => $t->cashFeePercent()]]);
 
         $balances = $this->balances($orders->pluck('tenant_id')->unique()->all());
 
@@ -121,6 +121,8 @@ class ChargeCashFees extends Command
                         'currency' => $order->currency,
                         'type' => WalletEntry::PLATFORM_FEE,
                         'amount' => -$fee,
+                        'fee_percent' => $percent,
+                        'fee_base' => $gross,
                         'description' => "Platform fee ({$percent}%) on cash sale {$order->reference} — KES ".number_format($gross, 2).' taken at the door',
                     ]);
                     $written++;

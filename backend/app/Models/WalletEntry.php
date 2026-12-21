@@ -25,7 +25,13 @@ class WalletEntry extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2'];
+        return [
+            'amount' => 'decimal:2',
+            // The rate and the gross this fee was struck on, frozen at the
+            // time of charge so a later rate change cannot rewrite it.
+            'fee_percent' => 'decimal:2',
+            'fee_base' => 'decimal:2',
+        ];
     }
 
     public function event(): BelongsTo

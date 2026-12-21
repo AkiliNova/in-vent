@@ -93,6 +93,45 @@ export const errorMessage = (e: unknown) =>
  */
 export const isMissingEndpoint = (e: unknown) => e instanceof ApiError && e.status === 404;
 
+
+/**
+ * Saves a file the API will only hand to a bearer token.
+ *
+ * A plain `<a download>` sends no Authorization header, so the server answers
+ * 401 and the browser cheerfully saves the error page. Fetch it with the token,
+ * hand the browser a blob instead, and let go of the object URL afterwards.
+ */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const token = tokenStore.get();
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/${path.replace(/^\//, "")}`, {
+      headers: { Accept: "text/csv", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
+  }
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data.message || `Download failed (${res.status})`, data.errors || {}, data);
+  }
+
+  // The server names the file, but a cross-origin response only reveals the
+  // header when it is explicitly exposed, so keep a name of our own ready.
+  const named = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") || "");
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = decodeURIComponent(named?.[1] || fallbackName);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const kes = (n: number | string | null | undefined) =>
   `KES ${Number(n || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
 
