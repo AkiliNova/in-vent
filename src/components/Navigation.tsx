@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import {
   LayoutDashboard, QrCode, ScanLine, Users, Settings,
   Menu, X, House, LogOut, Tag, Wallet, Ticket, ChevronDown, BookOpen, ShieldCheck, Megaphone,
-  UserRound, Inbox, SlidersHorizontal, BarChart3
+  UserRound, Inbox, SlidersHorizontal, BarChart3, FileText
 } from 'lucide-react';
 import { useAuth } from "@/context/AuthContext";
 import { ShellContext } from "@/components/shell/ShellContext";
@@ -47,6 +47,7 @@ const Navigation = () => {
     { href: '/admin',            label: 'Overview',   icon: LayoutDashboard },
     { href: '/admin/organisers', label: 'Organisers', icon: Users },
     { href: '/admin/analytics',  label: 'Analytics',  icon: BarChart3 },
+    { href: '/admin/reports',    label: 'Reports',    icon: FileText },
     { href: '/events',           label: 'Events',     icon: House },
     { href: '/register',         label: 'On-site',    icon: QrCode },
     { href: '/scanner',          label: 'Scanner',    icon: ScanLine },

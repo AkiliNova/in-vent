@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminAnalyticsController;
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AdminPaymentController;
 use App\Http\Controllers\Api\AdminPaymentLedgerController;
+use App\Http\Controllers\Api\AdminReportController;
 use App\Http\Controllers\Api\AdminSettingsController;
 use App\Http\Controllers\Api\AgendaController;
 use App\Http\Controllers\Api\AttendeeController;
@@ -417,6 +418,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('analytics/exports/{kind}', [AdminAnalyticsController::class, 'export'])
             ->whereIn('kind', ['orders', 'events', 'payouts', 'ledger']);
         Route::get('analytics/events/{event}', [AdminAnalyticsController::class, 'event']);
+
+        // ── Reports ─────────────────────────────────────────────────────────
+        // Literal segments first, so none of them binds as {report}.
+        Route::get('reports', [AdminReportController::class, 'index']);
+        Route::get('reports/{report}/export', [AdminReportController::class, 'export'])->whereAlpha('report');
+        Route::get('reports/{report}', [AdminReportController::class, 'show'])->whereAlpha('report');
 
         Route::get('blog', [BlogController::class, 'index']);
         Route::post('blog', [BlogController::class, 'store']);

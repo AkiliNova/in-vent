@@ -39,6 +39,7 @@ import ResetPassword from "./pages/ResetPassword";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminOrganisers from "./pages/admin/AdminOrganisers";
 import AdminAnalytics from "./pages/admin/AdminAnalytics";
+import AdminReports from "./pages/admin/AdminReports";
 import AdminOrganiserDetail from "./pages/admin/AdminOrganiserDetail";
 import AppShell from "@/components/shell/AppShell";
 
@@ -92,6 +93,8 @@ const App = () => (
             <Route path="/admin/organisers/:id" element={<AdminOrganiserDetail />} />
             <Route path="/admin/analytics" element={<AdminAnalytics />} />
             <Route path="/admin/analytics/:uuid" element={<AdminAnalytics />} />
+            <Route path="/admin/reports" element={<AdminReports />} />
+            <Route path="/admin/reports/:report" element={<AdminReports />} />
             <Route path="/admin/payouts" element={<AdminPayouts />} />
             <Route path="/admin/payments" element={<AdminPayments />} />
             <Route path="/admin/feedback" element={<AdminFeedback />} />
